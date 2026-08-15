@@ -336,6 +336,7 @@ class CaptureResponse(BaseModel):
     candidate: CandidateObligation | None = None
     parser: str
     ignored: bool = False
+    scheduled_blocks: list[ScheduleBlock] = Field(default_factory=list)
 
 
 class TodayResponse(BaseModel):

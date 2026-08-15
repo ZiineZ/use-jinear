@@ -109,6 +109,7 @@ export interface CaptureResponse {
     task?: AutopilotTask;
     candidate?: CandidateObligation;
     parser: string;
+    scheduled_blocks: ScheduleBlock[];
 }
 
 export interface SchedulePlan {

@@ -74,6 +74,8 @@ def test_capture_replan_and_today_round_trip(tmp_path):
     assert captured.status_code == 201, captured.text
     task = captured.json()["task"]
     assert task["deadline_is_explicit"] is True
+    assert captured.json()["scheduled_blocks"]
+    assert all(block["task_id"] == task["task_id"] for block in captured.json()["scheduled_blocks"])
 
     prepared = client.post(
         f"/v1/tasks/{task['task_id']}/prepare",

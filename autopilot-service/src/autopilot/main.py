@@ -180,8 +180,22 @@ async def capture(
     request: Request,
     actor: Principal = Depends(principal),
     autopilot: AutopilotService = Depends(service),
+    settings: Settings = Depends(get_settings),
 ) -> CaptureResponse:
-    return await autopilot.capture(actor.account_id, body, request.headers.get("cookie"))
+    response = await autopilot.capture(actor.account_id, body, request.headers.get("cookie"))
+    if response.task is None:
+        return response
+    try:
+        plan = await autopilot.replan(
+            actor.account_id,
+            ReplanRequest(workspace_id=body.workspace_id),
+            build_default_planning_settings(settings),
+        )
+        scheduled_blocks = [block for block in plan.blocks if block.task_id == response.task.task_id]
+        return response.model_copy(update={"scheduled_blocks": scheduled_blocks})
+    except Exception:
+        # Capture remains durable if a connector or solver is temporarily unavailable.
+        return response
 
 
 @app.post("/v1/devices/pairing", response_model=DevicePairingStartResponse)

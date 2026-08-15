@@ -8,6 +8,7 @@ import useTranslation from "@/locales/useTranslation";
 import React from "react";
 import styles from "./index.module.css";
 import {useParams} from "react-router-dom";
+import AutopilotSettingsPanel from "./AutopilotSettingsPanel";
 
 interface WorkspaceSettingsScreenProps {
 }
@@ -24,7 +25,10 @@ const WorkspaceSettingsScreen: React.FC<WorkspaceSettingsScreenProps> = ({}) => 
 
     return (
         <div className={styles.container}>
-            <TabbedPanel initialTabName="workflow">
+            <TabbedPanel initialTabName="autopilot">
+                <TabView name="autopilot" label="Autopilot">
+                    <AutopilotSettingsPanel/>
+                </TabView>
                 <TabView name="workspace-info" label={t("workspaceSettingsPageWorkspaceInfoTab")}>
                     {workspace && <WorkspaceInfoTab workspace={workspace}/>}
                 </TabView>

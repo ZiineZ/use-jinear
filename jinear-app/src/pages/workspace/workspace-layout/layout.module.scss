@@ -56,6 +56,23 @@
   padding-top: var(--workspace-layout-content-vertical-padding);
 }
 
+.autopilotContainer {
+  min-width: 0;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.autopilotContent {
+  min-height: 100dvh;
+  padding: 0;
+}
+
+.autopilotPageContent {
+  min-width: 0;
+  height: 100dvh;
+  padding: 0;
+}
+
 @media (max-width: $tablet) {
   .content {
     padding-bottom: calc(var(--workspace-side-menu-mobile-navigator-height) + var(--mobile-menu-action-bar-height));
@@ -89,5 +106,13 @@
   .pageContent {
     padding-left: var(--workspace-layout-page-padding);
     // padding-bottom: var(--workspace-side-menu-mobile-navigator-height);
+  }
+
+  .autopilotContent {
+    padding-bottom: 0;
+  }
+
+  .autopilotPageContent {
+    padding: 0;
   }
 }

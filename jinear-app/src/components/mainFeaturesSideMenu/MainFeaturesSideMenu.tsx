@@ -1,7 +1,7 @@
 import type {AccountsWorkspacePerspectiveDto} from "@/model/be/jinear-core";
 import useTranslation from "@/locales/useTranslation";
 import React from "react";
-import {LuBrainCircuit, LuCalendarDays, LuFolder, LuNotebook, LuSquareCheckBig} from "react-icons/lu";
+import {LuBrainCircuit, LuCalendarDays, LuSettings, LuSquareCheckBig} from "react-icons/lu";
 import Button, {ButtonVariants} from "../button";
 import styles from "./MainFeaturesSideMenu.module.scss";
 import Logger from "@/util/logger";
@@ -20,8 +20,7 @@ const MainFeaturesSideMenu: React.FC<MainFeaturesSideMenuProps> = ({workspace}) 
     const calendarPath = `/${workspace?.username}/calendar`;
     const autopilotPath = `/${workspace?.username}/autopilot`;
     const tasksPath = `/${workspace?.username}/tasks`;
-    const filesPath = `/${workspace?.username}/files`;
-    const notesPath = `/${workspace?.username}/notebook`;
+    const settingsPath = `/${workspace?.username}/settings`;
 
     return (
         <div className={styles.container}>
@@ -55,20 +54,11 @@ const MainFeaturesSideMenu: React.FC<MainFeaturesSideMenuProps> = ({workspace}) 
 
             <Button
                 className={styles.iconButton}
-                href={notesPath}
-                variant={pathname?.indexOf(notesPath) != -1 ? ButtonVariants.filled2 : ButtonVariants.hoverFilled2}
+                href={settingsPath}
+                variant={pathname?.indexOf(settingsPath) != -1 ? ButtonVariants.filled2 : ButtonVariants.hoverFilled2}
             >
-                <LuNotebook className={styles.icon}/>
-                {t("mainFeaturesMenuLabelNotes")}
-            </Button>
-
-            <Button
-                className={styles.iconButton}
-                href={filesPath}
-                variant={pathname?.indexOf(filesPath) != -1 ? ButtonVariants.filled2 : ButtonVariants.hoverFilled2}
-            >
-                <LuFolder className={styles.icon}/>
-                {t("mainFeaturesMenuLabelFiles")}
+                <LuSettings className={styles.icon}/>
+                Settings
             </Button>
         </div>
     )
