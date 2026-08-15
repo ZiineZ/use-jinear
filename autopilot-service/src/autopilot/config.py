@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     microsoft_tenant: str = "common"
     microsoft_redirect_uri: str | None = None
     microsoft_teams_enabled: bool = False
+    automatic_preparation_enabled: bool = True
+    automatic_preparation_min_minutes: int = 45
 
     planning_horizon_days: int = 28
     committed_horizon_hours: int = 48

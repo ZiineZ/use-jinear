@@ -75,6 +75,30 @@
   span { overflow: hidden; color: var(--c-secondary-shade-0); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
 }
 
+.connectionActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+
+  a,
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  a {
+    padding: 0.45rem 0.55rem;
+    border-radius: 0.55rem;
+    color: var(--c-secondary-shade-0);
+    font-size: 0.68rem;
+    text-decoration: none;
+
+    &:hover { color: var(--c-text-color); background: var(--c-primary); }
+  }
+}
+
 .statusDot {
   width: 0.48rem;
   height: 0.48rem;
@@ -128,6 +152,6 @@
 @media (max-width: 760px) {
   .behaviorGrid { grid-template-columns: 1fr; }
   .connectionRow { grid-template-columns: auto minmax(0, 1fr); }
-  .connectionRow button { grid-column: 2; justify-self: flex-start; }
+  .connectionActions { grid-column: 2; flex-wrap: wrap; justify-content: flex-start; }
   .pairingRow, .approvalRow { align-items: flex-start; flex-wrap: wrap; }
 }

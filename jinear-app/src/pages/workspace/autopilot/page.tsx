@@ -23,7 +23,6 @@ import {
     LuPlay,
     LuRefreshCw,
     LuSettings,
-    LuTriangleAlert,
 } from "react-icons/lu";
 import {useParams} from "react-router-dom";
 import styles from "./page.module.scss";
@@ -53,7 +52,7 @@ const AutopilotPage: React.FC = () => {
 
     const todayQuery = useRetrieveAutopilotTodayQuery(workspaceId, {
         skip: !workspaceId,
-        pollingInterval: 30_000,
+        pollingInterval: 10_000,
     });
     const actionsQuery = useRetrieveAutopilotActionsQuery(workspaceId, {skip: !workspaceId});
     const [captureTask, captureState] = useCaptureAutopilotTaskMutation();
@@ -201,12 +200,6 @@ const AutopilotPage: React.FC = () => {
             </nav>
 
             <section className={styles.glance}>
-                {todayQuery.isError && (
-                    <div className={styles.offlineBanner}>
-                        <LuTriangleAlert/> Autopilot is temporarily offline. Your capture bar will return when it reconnects.
-                    </div>
-                )}
-
                 <div className={styles.dateLine}>{dayFormatter.format(new Date())}</div>
 
                 <section className={cn(styles.focus, focusIsStarted && styles.focusStarted)} aria-live="polite">
@@ -318,7 +311,11 @@ const AutopilotPage: React.FC = () => {
                         aria-label="Plan task"
                     ><LuArrowUp/></Button>
                 </form>
-                <small>Enter to plan · include a deadline or duration only when you know it</small>
+                <small className={cn(todayQuery.isError && styles.offlineHint)}>
+                    {todayQuery.isError
+                        ? "Autopilot offline — restart the local service before capturing"
+                        : "Enter to plan · include a deadline or duration only when you know it"}
+                </small>
             </div>
 
             {blockState.isLoading && <div className={styles.actionProgress}>Updating your plan...</div>}

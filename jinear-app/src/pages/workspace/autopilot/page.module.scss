@@ -71,19 +71,6 @@
   text-transform: uppercase;
 }
 
-.offlineBanner {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin-bottom: 1rem;
-  padding: 0.7rem 0.85rem;
-  border: 1px solid rgba(226, 76, 75, 0.28);
-  border-radius: 0.8rem;
-  color: #d55351;
-  background: rgba(226, 76, 75, 0.07);
-  font-size: 0.78rem;
-}
-
 .focus {
   position: relative;
   padding: clamp(1.5rem, 5vw, 3.2rem);
@@ -337,6 +324,11 @@
 
 .composerBusy {
   border-color: color-mix(in srgb, var(--focus-accent) 50%, var(--c-primary-shade-1));
+}
+
+.composerDock > .offlineHint {
+  color: #d55351;
+  opacity: 1;
 }
 
 .voiceButton { color: var(--c-secondary-shade-0) !important; }

@@ -114,7 +114,7 @@ export const autopilotApi = api.injectEndpoints({
             query: ({taskId}) => ({
                 url: `autopilot/v1/tasks/${taskId}/prepare`,
                 method: "POST",
-                body: {decompose: true, link_school_files: true},
+                body: {decompose: true, link_school_files: true, write_working_copy: true},
             }),
             invalidatesTags: ["autopilot/today", "autopilot/tasks", "autopilot/schedule"],
         }),

@@ -20,13 +20,14 @@ from autopilot.specialists.brief import WorkingBriefWorker
 from autopilot.store import AutopilotStore
 
 
-def configure_test_app(database_path: Path) -> None:
+def configure_test_app(database_path: Path, *, automatic_preparation_enabled: bool = False) -> None:
     settings = Settings(
         environment="test",
         auth_mode="development",
         database_path=database_path,
         deepseek_api_key=None,
         jinear_bridge_enabled=False,
+        automatic_preparation_enabled=automatic_preparation_enabled,
         token_encryption_key="FxKWy2BiVic0jrzv30G1maf5w3iOJd4yme8hmQdn70Q=",
         working_copy_path=database_path.parent / "working-copies",
     )
@@ -140,6 +141,30 @@ def test_automated_mail_is_confidence_gated_and_reviewable(tmp_path):
     accepted = client.post(f"/v1/candidates/{candidate['candidate_id']}/accept", headers=headers)
     assert accepted.status_code == 200
     assert accepted.json()["status"] == "ready"
+
+
+def test_capture_prepares_longer_work_without_an_extra_user_action(tmp_path):
+    database_path = tmp_path / "automatic-preparation.db"
+    configure_test_app(database_path, automatic_preparation_enabled=True)
+    client = TestClient(app)
+    headers = {"X-Autopilot-User": "stan"}
+
+    captured = client.post(
+        "/v1/capture",
+        headers=headers,
+        json={
+            "workspace_id": "personal",
+            "text": "Create a logo concept by tomorrow, 60 minutes",
+            "source_kind": "manual",
+        },
+    )
+
+    assert captured.status_code == 201, captured.text
+    tasks = client.get("/v1/tasks/personal", headers=headers).json()
+    parent = next(task for task in tasks if task["task_id"] == captured.json()["task"]["task_id"])
+    assert parent["prepared_at"] is not None
+    assert parent["status"] == "decomposed"
+    assert any("Prepared from:" in (task["description"] or "") for task in tasks if task["task_id"] != parent["task_id"])
 
 
 def test_one_time_companion_pairing_issues_a_working_device_token(tmp_path):

@@ -13,7 +13,8 @@ Return one JSON object matching the supplied schema. Break vague or long work in
 visible deliverables that can each be scheduled independently. Each title starts with a
 physical verb. Preserve the real deadline and do not invent facts. The first_step must be
 possible in under five minutes. Suggest only short OneDrive metadata search queries that
-could locate relevant school files. Do not request file contents and do not include markdown."""
+could locate relevant files inside the app's protected OneDrive folder. Do not request file
+contents and do not include markdown."""
 
 
 class DeepSeekTaskPlanner:
@@ -46,6 +47,7 @@ class DeepSeekTaskPlanner:
                     ),
                 },
             ],
+            "thinking": {"type": "disabled"},
             "response_format": {"type": "json_object"},
             "temperature": 0.1,
         }

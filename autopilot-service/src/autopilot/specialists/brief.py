@@ -89,6 +89,7 @@ class WorkingBriefWorker:
                     ),
                 },
             ],
+            "thinking": {"type": "disabled"},
             "response_format": {"type": "json_object"},
             "temperature": 0.15,
         }
@@ -136,7 +137,7 @@ class WorkingBriefWorker:
             "",
             content.completion_test,
             "",
-            "This is a reversible local working copy. Original files were not changed.",
+            "This is a reversible Autopilot working copy. Original files were not changed.",
             "",
         ]
         return "\n".join(lines)

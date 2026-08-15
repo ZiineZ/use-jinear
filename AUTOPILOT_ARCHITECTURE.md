@@ -26,10 +26,10 @@ voice, quick capture, Share Sheet, mail, Teams
        ticket                review suggestion
           |
           v
- DeepSeek task preparation and OneDrive metadata search
+ DeepSeek task preparation and protected OneDrive app-folder search
           |
           v
- flat actions, first move, file links, local working brief
+ flat actions, first move, file links, OneDrive working brief
           |
           v
  deterministic OR-Tools schedule optimizer
@@ -39,14 +39,16 @@ voice, quick capture, Share Sheet, mail, Teams
 ```
 
 DeepSeek never decides the final time slot. It extracts supported facts, proposes executable
-steps, and creates a local launch brief. The deterministic constraint solver owns the actual
+steps, and creates a launch brief in the app-owned OneDrive folder when connected (with a
+durable local fallback). The deterministic constraint solver owns the actual
 schedule. This keeps hallucinated dates out of the calendar and makes scheduling behavior
 testable.
 
 ## AI layer
 
 The configured provider is the OpenAI-compatible DeepSeek Chat Completions endpoint using
-`deepseek-v4-flash`.
+`deepseek-v4-flash`. Capture, decomposition, and brief generation use its non-thinking mode
+for low-latency schema extraction; the deterministic solver remains responsible for timing.
 
 The capture parser returns a schema-validated object containing:
 
@@ -61,10 +63,12 @@ or Teams messages below 0.90 confidence become review suggestions. Newsletters, 
 FYI messages, and announcements can be ignored. Manual, voice, browser, and WhatsApp Share
 Sheet captures are always treated as intentional captures.
 
-The preparation worker receives the task fields plus OneDrive search metadata and any search
-excerpt returned by Microsoft Graph. It can create flat schedulable actions, a first move that
-takes less than five minutes, and a Markdown working brief. It does not overwrite or upload
-the original file.
+The preparation worker receives the task fields plus metadata from the dedicated OneDrive app
+folder. Tickets at or above the automatic preparation threshold are prepared after capture
+without blocking the capture response, then the schedule is rebuilt around the resulting flat
+actions. The worker creates a first move that takes less than five minutes and a uniquely named
+Markdown launch brief. It cannot read or write anywhere outside the app folder and never
+overwrites an original file.
 
 If DeepSeek is absent, slow, or rejects the requested model, deterministic local parsing and
 brief generation keep capture working. The fallback is intentionally conservative.
@@ -109,9 +113,11 @@ written to a deduplication ledger before later scans can create duplicates.
 
 ### Microsoft 365
 
-The delegated school connection uses `User.Read`, `Files.Read`, and `Mail.Read`. OneDrive
-search returns file names, links, MIME types, ranking, and a search excerpt when Graph provides
-one. Outlook mail uses the same confidence gate as Gmail.
+The delegated Microsoft connection uses `User.Read`, `Files.ReadWrite.AppFolder`, and
+`Mail.Read`. The app-folder permission is intentionally narrower than `Files.ReadWrite`: Graph
+creates a dedicated `OneDrive / Apps / {Entra application name}` folder, and the service lists,
+links, and uploads working briefs only there. Files the user wants Autopilot to use can be
+placed in that folder. Outlook mail uses the same confidence gate as Gmail.
 
 Teams chat polling is optional because school tenants may block `Chat.Read`. Set
 `MICROSOFT_TEAMS_ENABLED=true`, reconnect once to grant the additional scope, and leave the
@@ -136,8 +142,8 @@ extension, current-block actions, one start notification, and a Live Activity.
 
 The policy engine classifies tools as reversible, outward, or destructive.
 
-- Reversible actions can be preapproved: schedule repair, task edits, metadata search, local
-  working-copy creation.
+- Reversible actions can be preapproved: schedule repair, task edits, app-folder metadata
+  search, and uniquely named working-copy creation inside the protected OneDrive folder.
 - Outward actions require approval: sending a message, submitting work, publishing, or sharing.
 - Destructive actions require approval: deleting, purchasing, or overwriting an original.
 
@@ -145,8 +151,9 @@ Proposed outward and destructive actions appear in the Approval queue. The curre
 no generic shell tool, no browser scraper, no purchasing tool, and no automatic send endpoint.
 
 OAuth tokens are encrypted at rest with a first-run local Fernet key. Device tokens and
-pairing codes are stored only as SHA-256 hashes. The local working-copy path is constrained to
-the configured storage root.
+pairing codes are stored only as SHA-256 hashes. The local fallback working-copy path is
+constrained to the configured storage root. The OneDrive token has no permission to edit files
+outside the app folder.
 
 ## Information sent to DeepSeek
 
@@ -155,7 +162,7 @@ When configured, DeepSeek can receive:
 - text captured manually or by voice
 - subject, sender, and preview text from scanned mail or Teams messages
 - task title, description, duration, and explicit deadline
-- linked OneDrive file name, provider, URL, and Graph search excerpt
+- linked app-folder file name, provider, and URL
 
 The default worker does not download full OneDrive files. Calendar event bodies and OAuth
 tokens are never sent to the model.
@@ -167,7 +174,8 @@ tokens are never sent to the model.
 - OAuth redirect URLs use local HTTP and are not suitable for public deployment.
 - The iOS sources must be generated, signed, and tested on a Mac with Xcode and an iPhone.
 - Apple calendar import is a snapshot. Live iCloud CalDAV is intentionally deferred.
-- Background scans poll every 15 minutes. Production should use durable jobs and provider
+- Background scans poll every 15 minutes and automatic preparation uses in-process background
+  work. Production should use durable jobs and provider
   webhooks where the tenant permits them.
 - SQLite is used for the Autopilot sidecar during local testing. The domain boundary allows a
   later PostgreSQL adapter without changing the API or solver.

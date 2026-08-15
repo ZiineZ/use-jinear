@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 import re
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 
@@ -15,7 +15,7 @@ MICROSOFT_SCOPES = [
     "openid",
     "offline_access",
     "User.Read",
-    "Files.Read",
+    "Files.ReadWrite.AppFolder",
     "Mail.Read",
 ]
 MICROSOFT_TEAMS_SCOPES = ["Chat.Read"]
@@ -28,12 +28,27 @@ class MicrosoftDeltaPage:
     delta_link: str | None
 
 
+@dataclass(frozen=True)
+class OneDriveAppFolder:
+    external_id: str
+    name: str
+    web_url: str
+
+
 class MicrosoftConnector:
-    def __init__(self, client_id: str, tenant: str, redirect_uri: str, enable_teams: bool = False):
+    def __init__(
+        self,
+        client_id: str,
+        tenant: str,
+        redirect_uri: str,
+        enable_teams: bool = False,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
         self.client_id = client_id
         self.tenant = tenant
         self.redirect_uri = redirect_uri
         self.scopes = [*MICROSOFT_SCOPES, *(MICROSOFT_TEAMS_SCOPES if enable_teams else [])]
+        self.transport = transport
 
     def authorization_url(self, state: str, code_challenge: str) -> str:
         query = urlencode(
@@ -61,7 +76,7 @@ class MicrosoftConnector:
         }
         if client_secret:
             data["client_secret"] = client_secret
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=30, transport=self.transport) as client:
             response = await client.post(
                 f"https://login.microsoftonline.com/{self.tenant}/oauth2/v2.0/token",
                 data=data,
@@ -78,7 +93,7 @@ class MicrosoftConnector:
         }
         if client_secret:
             data["client_secret"] = client_secret
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=30, transport=self.transport) as client:
             response = await client.post(
                 f"https://login.microsoftonline.com/{self.tenant}/oauth2/v2.0/token",
                 data=data,
@@ -86,49 +101,69 @@ class MicrosoftConnector:
             response.raise_for_status()
             return response.json()
 
-    async def search_onedrive(self, access_token: str, query: str, account_label: str, limit: int = 10) -> list[FileReference]:
-        body = {
-            "requests": [
-                {
-                    "entityTypes": ["driveItem"],
-                    "query": {"queryString": query},
-                    "from": 0,
-                    "size": limit,
-                    "fields": ["id", "name", "webUrl", "file", "lastModifiedDateTime"],
-                }
-            ]
-        }
-        async with httpx.AsyncClient(base_url=GRAPH_ROOT, timeout=30) as client:
-            response = await client.post(
-                "/search/query",
-                headers={"Authorization": f"Bearer {access_token}"},
-                json=body,
+    async def app_folder(self, access_token: str) -> OneDriveAppFolder:
+        async with httpx.AsyncClient(base_url=GRAPH_ROOT, timeout=30, transport=self.transport) as client:
+            response = await client.get(
+                "/me/drive/special/approot",
+                params={"$select": "id,name,webUrl"},
+                headers=self._headers(access_token),
             )
             response.raise_for_status()
-            payload = response.json()
-        hits = payload.get("value", [{}])[0].get("hitsContainers", [{}])[0].get("hits", [])
-        result: list[FileReference] = []
-        for hit in hits:
-            resource = hit.get("resource", {})
-            if not resource.get("id") or not resource.get("webUrl"):
-                continue
-            result.append(
-                FileReference(
-                    provider="microsoft-onedrive",
-                    account_label=account_label,
-                    external_id=resource["id"],
-                    name=resource.get("name", "Untitled file"),
-                    web_url=resource["webUrl"],
-                    mime_type=(resource.get("file") or {}).get("mimeType"),
-                    relevance=float(hit.get("rank", 0)) / max(1, len(hits)),
-                    excerpt=re.sub(r"<[^>]+>", "", str(hit.get("summary") or ""))[:4000] or None,
-                )
+            body = response.json()
+        return OneDriveAppFolder(
+            external_id=str(body["id"]),
+            name=str(body.get("name") or "Jinear Autopilot"),
+            web_url=str(body["webUrl"]),
+        )
+
+    async def search_onedrive(self, access_token: str, query: str, account_label: str, limit: int = 10) -> list[FileReference]:
+        """Search only the app-owned OneDrive folder, never the user's whole drive."""
+        async with httpx.AsyncClient(base_url=GRAPH_ROOT, timeout=30, transport=self.transport) as client:
+            response = await client.get(
+                "/me/drive/special/approot/children",
+                params={"$select": "id,name,webUrl,file,lastModifiedDateTime", "$top": "200"},
+                headers=self._headers(access_token),
             )
-        return result
+            response.raise_for_status()
+            items = response.json().get("value", [])
+        terms = [term for term in re.findall(r"[\w-]+", query.casefold()) if len(term) > 1]
+        ranked: list[tuple[float, dict[str, object]]] = []
+        for item in items:
+            name = str(item.get("name") or "")
+            if not item.get("id") or not item.get("webUrl") or not name:
+                continue
+            lowered = name.casefold()
+            matches = sum(term in lowered for term in terms)
+            if terms and not matches:
+                continue
+            score = matches / max(1, len(terms)) if terms else 0.5
+            ranked.append((score, item))
+        ranked.sort(key=lambda entry: (entry[0], str(entry[1].get("lastModifiedDateTime") or "")), reverse=True)
+        return [self._file_reference(item, account_label, score) for score, item in ranked[:limit]]
+
+    async def upload_app_file(
+        self,
+        access_token: str,
+        name: str,
+        content: bytes,
+        media_type: str = "application/octet-stream",
+        account_label: str = "OneDrive",
+    ) -> FileReference:
+        safe_name = self._safe_file_name(name)
+        encoded_name = quote(safe_name, safe="")
+        async with httpx.AsyncClient(base_url=GRAPH_ROOT, timeout=30, transport=self.transport) as client:
+            response = await client.put(
+                f"/me/drive/special/approot:/{encoded_name}:/content",
+                headers={**self._headers(access_token), "Content-Type": media_type},
+                content=content,
+            )
+            response.raise_for_status()
+            item = response.json()
+        return self._file_reference(item, account_label, 1.0)
 
     async def drive_delta(self, access_token: str, delta_link: str | None = None) -> MicrosoftDeltaPage:
-        url = delta_link or f"{GRAPH_ROOT}/me/drive/root/delta"
-        async with httpx.AsyncClient(timeout=30) as client:
+        url = delta_link or f"{GRAPH_ROOT}/me/drive/special/approot/delta"
+        async with httpx.AsyncClient(timeout=30, transport=self.transport) as client:
             response = await client.get(url, headers={"Authorization": f"Bearer {access_token}"})
             response.raise_for_status()
             body = response.json()
@@ -145,7 +180,7 @@ class MicrosoftConnector:
             "$orderby": "receivedDateTime desc",
             "$top": str(limit),
         }
-        async with httpx.AsyncClient(base_url=GRAPH_ROOT, timeout=30) as client:
+        async with httpx.AsyncClient(base_url=GRAPH_ROOT, timeout=30, transport=self.transport) as client:
             response = await client.get(
                 "/me/mailFolders/inbox/messages",
                 params=params,
@@ -175,7 +210,7 @@ class MicrosoftConnector:
 
     async def recent_teams_messages(self, access_token: str, since: datetime, chat_limit: int = 10) -> list[ExternalMessage]:
         headers = {"Authorization": f"Bearer {access_token}"}
-        async with httpx.AsyncClient(base_url=GRAPH_ROOT, timeout=30) as client:
+        async with httpx.AsyncClient(base_url=GRAPH_ROOT, timeout=30, transport=self.transport) as client:
             me_response = await client.get("/me", params={"$select": "id"}, headers=headers)
             me_response.raise_for_status()
             current_user_id = me_response.json().get("id")
@@ -222,3 +257,24 @@ class MicrosoftConnector:
                         )
                     )
         return messages
+
+    @staticmethod
+    def _headers(access_token: str) -> dict[str, str]:
+        return {"Authorization": f"Bearer {access_token}"}
+
+    @staticmethod
+    def _safe_file_name(name: str) -> str:
+        cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", name).strip().strip(".")
+        return cleaned[:180] or "autopilot-working-copy.md"
+
+    @staticmethod
+    def _file_reference(item: dict[str, object], account_label: str, relevance: float) -> FileReference:
+        return FileReference(
+            provider="microsoft-onedrive-appfolder",
+            account_label=account_label,
+            external_id=str(item["id"]),
+            name=str(item.get("name") or "Untitled file"),
+            web_url=str(item["webUrl"]),
+            mime_type=(item.get("file") or {}).get("mimeType") if isinstance(item.get("file"), dict) else None,
+            relevance=relevance,
+        )

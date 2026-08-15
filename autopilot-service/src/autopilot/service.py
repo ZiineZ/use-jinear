@@ -3,7 +3,10 @@ from __future__ import annotations
 import hashlib
 import secrets
 from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
+
+import httpx
 
 from .ai.deepseek import DeepSeekCaptureParser
 from .ai.planner import DeepSeekTaskPlanner
@@ -32,6 +35,7 @@ from .models import (
     IngestionRunResponse,
     PlanningProblem,
     PlanningSettings,
+    OAuthCredential,
     ReplanRequest,
     SchedulePlan,
     SourceEvidence,
@@ -79,6 +83,14 @@ class AutopilotService:
 
     def now(self) -> datetime:
         return datetime.now(self.timezone)
+
+    def should_auto_prepare(self, task: TaskSpec) -> bool:
+        return (
+            self.settings.automatic_preparation_enabled
+            and task.prepared_at is None
+            and task.estimated_duration_minutes >= self.settings.automatic_preparation_min_minutes
+            and task.status in {TaskStatus.INBOX, TaskStatus.READY}
+        )
 
     def start_device_pairing(self, owner_id: str, workspace_id: str) -> DevicePairingStartResponse:
         alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -386,7 +398,12 @@ class AutopilotService:
             raise LookupError("task not found")
         draft = await self.task_planner.prepare(parent)
         linked_files = list(parent.linked_files)
-        if request.link_school_files and self.settings.microsoft_client_id and self.settings.microsoft_redirect_uri:
+        microsoft_context: tuple[MicrosoftConnector, OAuthCredential] | None = None
+        if (
+            (request.link_school_files or request.write_working_copy)
+            and self.settings.microsoft_client_id
+            and self.settings.microsoft_redirect_uri
+        ):
             try:
                 credential = await self.oauth.valid_microsoft(owner_id)
                 if credential:
@@ -396,18 +413,25 @@ class AutopilotService:
                         self.settings.microsoft_redirect_uri,
                         self.settings.microsoft_teams_enabled,
                     )
-                    seen_ids = {item.external_id for item in linked_files}
-                    for query in draft.file_search_queries[:3]:
-                        for item in await connector.search_onedrive(credential.access_token, query, "TU/e", 5):
-                            if item.external_id not in seen_ids:
-                                linked_files.append(item)
-                                seen_ids.add(item.external_id)
-                            if len(linked_files) >= 10:
-                                break
+                    microsoft_context = (connector, credential)
+            except Exception:
+                # Local preparation remains available if Graph is unavailable.
+                microsoft_context = None
+        if request.link_school_files and microsoft_context:
+            connector, credential = microsoft_context
+            try:
+                seen_ids = {item.external_id for item in linked_files}
+                for query in draft.file_search_queries[:3]:
+                    for item in await connector.search_onedrive(credential.access_token, query, "TU/e", 5):
+                        if item.external_id not in seen_ids:
+                            linked_files.append(item)
+                            seen_ids.add(item.external_id)
                         if len(linked_files) >= 10:
                             break
+                    if len(linked_files) >= 10:
+                        break
             except Exception:
-                # Preparation remains useful when school Graph is unavailable.
+                # Preparation remains useful when app-folder metadata is unavailable.
                 pass
 
         now = self.now()
@@ -451,6 +475,7 @@ class AutopilotService:
                     "status": TaskStatus.DECOMPOSED,
                     "auto_schedule_enabled": False,
                     "linked_files": linked_files,
+                    "prepared_at": now,
                     "updated_at": now,
                 }
             )
@@ -466,6 +491,7 @@ class AutopilotService:
                     "status": TaskStatus.READY,
                     "auto_schedule_enabled": True,
                     "miss_count": 0,
+                    "prepared_at": now,
                     "updated_at": now,
                 }
             )
@@ -473,6 +499,38 @@ class AutopilotService:
         artifact_response = None
         try:
             artifact = await self.brief_worker.create(parent, draft.first_step)
+            if request.write_working_copy and microsoft_context:
+                connector, credential = microsoft_context
+                try:
+                    # Stable per-task name: repeated preparation updates only this app-owned draft.
+                    remote_name = f"{parent.task_id}-{artifact.name}"
+                    remote_reference = await connector.upload_app_file(
+                        credential.access_token,
+                        remote_name,
+                        Path(artifact.storage_path).read_bytes(),
+                        artifact.media_type,
+                        credential.account_label or "OneDrive",
+                    )
+                    artifact = artifact.model_copy(
+                        update={
+                            "external_id": remote_reference.external_id,
+                            "external_web_url": remote_reference.web_url,
+                            "storage_provider": "microsoft-onedrive-appfolder",
+                        }
+                    )
+                    if remote_reference.external_id not in {item.external_id for item in linked_files}:
+                        linked_files.append(remote_reference)
+                        parent = parent.model_copy(update={"linked_files": linked_files, "updated_at": now})
+                        self.store.save_task(parent)
+                        refreshed_children: list[TaskSpec] = []
+                        for child in created_tasks:
+                            updated_child = child.model_copy(update={"linked_files": linked_files, "updated_at": now})
+                            self.store.save_task(updated_child)
+                            refreshed_children.append(updated_child)
+                        created_tasks = refreshed_children
+                except (OSError, httpx.HTTPError, KeyError, TypeError, ValueError):
+                    # The local copy is a durable fallback; originals are never touched.
+                    pass
             self.store.save_artifact(artifact)
             artifact_response = WorkingArtifactResponse(
                 artifact_id=artifact.artifact_id,
@@ -480,6 +538,8 @@ class AutopilotService:
                 name=artifact.name,
                 media_type=artifact.media_type,
                 download_url=f"/api/autopilot/v1/artifacts/{artifact.artifact_id}",
+                web_url=artifact.external_web_url,
+                storage_provider=artifact.storage_provider,
                 created_at=artifact.created_at,
             )
         except (OSError, ValueError):

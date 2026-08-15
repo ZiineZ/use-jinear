@@ -55,6 +55,7 @@ export interface AutopilotTask {
     priority: Priority;
     auto_schedule_enabled: boolean;
     miss_count: number;
+    prepared_at?: string;
     evidence: SourceEvidence[];
     linked_files: FileReference[];
     created_at: string;
@@ -128,6 +129,7 @@ export interface ConnectorState {
     scopes: string[];
     last_sync_at?: string;
     detail?: string;
+    web_url?: string;
 }
 
 export interface IntegrationStatusResponse {
@@ -146,6 +148,8 @@ export interface TaskPreparationResponse {
         name: string;
         media_type: string;
         download_url: string;
+        web_url?: string;
+        storage_provider: string;
         created_at: string;
     };
 }

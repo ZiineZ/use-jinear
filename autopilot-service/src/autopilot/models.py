@@ -155,6 +155,7 @@ class TaskSpec(BaseModel):
     auto_schedule_enabled: bool = True
     manual_lock: bool = False
     miss_count: int = Field(default=0, ge=0)
+    prepared_at: datetime | None = None
     evidence: list[SourceEvidence] = Field(default_factory=list)
     linked_files: list[FileReference] = Field(default_factory=list)
     created_at: datetime
@@ -370,6 +371,7 @@ class ConnectorState(BaseModel):
     scopes: list[str] = Field(default_factory=list)
     last_sync_at: datetime | None = None
     detail: str | None = None
+    web_url: HttpUrl | None = None
 
 
 class IntegrationStatusResponse(BaseModel):
@@ -469,6 +471,7 @@ class TaskPreparationDraft(BaseModel):
 class TaskPreparationRequest(BaseModel):
     decompose: bool = True
     link_school_files: bool = True
+    write_working_copy: bool = True
 
 
 class WorkingArtifact(BaseModel):
@@ -479,6 +482,9 @@ class WorkingArtifact(BaseModel):
     name: str
     media_type: str = "text/markdown"
     storage_path: str
+    external_id: str | None = None
+    external_web_url: HttpUrl | None = None
+    storage_provider: str = "local"
     created_at: datetime
 
 
@@ -488,6 +494,8 @@ class WorkingArtifactResponse(BaseModel):
     name: str
     media_type: str
     download_url: str
+    web_url: HttpUrl | None = None
+    storage_provider: str = "local"
     created_at: datetime
 
 

@@ -5,7 +5,7 @@ import hashlib
 from contextlib import asynccontextmanager, suppress
 from functools import lru_cache
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 
@@ -88,6 +88,29 @@ def build_default_planning_settings(settings: Settings) -> PlanningSettings:
         solver_timeout_seconds=settings.solver_timeout_seconds,
         committed_horizon_hours=settings.committed_horizon_hours,
     )
+
+
+async def prepare_and_replan_in_background(
+    autopilot: AutopilotService,
+    owner_id: str,
+    workspace_id: str,
+    task_id: str,
+    settings: Settings,
+) -> None:
+    try:
+        await autopilot.prepare_task(
+            owner_id,
+            task_id,
+            TaskPreparationRequest(decompose=True, link_school_files=True, write_working_copy=True),
+        )
+        await autopilot.replan(
+            owner_id,
+            ReplanRequest(workspace_id=workspace_id),
+            build_default_planning_settings(settings),
+        )
+    except Exception:
+        # Capture and the first schedule stay valid if optional preparation fails.
+        return
 
 
 async def background_ingestion_loop() -> None:
@@ -178,6 +201,7 @@ def health(settings: Settings = Depends(get_settings)) -> HealthResponse:
 async def capture(
     body: CaptureRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     actor: Principal = Depends(principal),
     autopilot: AutopilotService = Depends(service),
     settings: Settings = Depends(get_settings),
@@ -185,6 +209,7 @@ async def capture(
     response = await autopilot.capture(actor.account_id, body, request.headers.get("cookie"))
     if response.task is None:
         return response
+    result = response
     try:
         plan = await autopilot.replan(
             actor.account_id,
@@ -192,10 +217,20 @@ async def capture(
             build_default_planning_settings(settings),
         )
         scheduled_blocks = [block for block in plan.blocks if block.task_id == response.task.task_id]
-        return response.model_copy(update={"scheduled_blocks": scheduled_blocks})
+        result = response.model_copy(update={"scheduled_blocks": scheduled_blocks})
     except Exception:
         # Capture remains durable if a connector or solver is temporarily unavailable.
-        return response
+        pass
+    if autopilot.should_auto_prepare(response.task):
+        background_tasks.add_task(
+            prepare_and_replan_in_background,
+            autopilot,
+            actor.account_id,
+            body.workspace_id,
+            response.task.task_id,
+            settings,
+        )
+    return result
 
 
 @app.post("/v1/devices/pairing", response_model=DevicePairingStartResponse)
@@ -407,7 +442,7 @@ def reject_action(
 
 
 @app.get("/v1/integrations", response_model=IntegrationStatusResponse)
-def integrations(
+async def integrations(
     workspace_id: str | None = None,
     actor: Principal = Depends(principal),
     autopilot: AutopilotService = Depends(service),
@@ -417,12 +452,30 @@ def integrations(
     microsoft = autopilot.oauth.vault.get(actor.account_id, "microsoft") if autopilot.oauth.vault.configured else None
     imported_event_count = autopilot.store.count_fixed_events(actor.account_id, workspace_id) if workspace_id else 0
     microsoft_detail = "Needs Microsoft OAuth credentials"
+    microsoft_folder_url = None
     if settings.microsoft_client_id:
         microsoft_detail = "Ready to connect"
     if microsoft:
-        microsoft_detail = "Connected to TU/e Microsoft 365"
+        microsoft_detail = "Connected; dedicated OneDrive app folder ready"
+        try:
+            credential = await autopilot.oauth.valid_microsoft(actor.account_id)
+            if credential:
+                connector = MicrosoftConnector(
+                    settings.microsoft_client_id or "",
+                    settings.microsoft_tenant,
+                    settings.microsoft_redirect_uri or "",
+                    settings.microsoft_teams_enabled,
+                )
+                folder = await connector.app_folder(credential.access_token)
+                microsoft_folder_url = folder.web_url
+                microsoft_detail = f"Working only inside OneDrive / Apps / {folder.name}"
+        except Exception:
+            if "Files.ReadWrite.AppFolder" not in microsoft.scopes:
+                microsoft_detail = "Connected; reconnect once to enable the protected OneDrive app folder"
+            else:
+                microsoft_detail = "Connected; OneDrive app folder is temporarily unavailable"
         if settings.microsoft_teams_enabled and "Chat.Read" not in microsoft.scopes:
-            microsoft_detail = "Connected; reconnect once to enable optional Teams scanning"
+            microsoft_detail += "; reconnect once for optional Teams scanning"
     return IntegrationStatusResponse(
         connectors=[
             ConnectorState(
@@ -440,6 +493,7 @@ def integrations(
                 scopes=microsoft.scopes if microsoft else [],
                 last_sync_at=microsoft.updated_at if microsoft else None,
                 detail=microsoft_detail,
+                web_url=microsoft_folder_url,
             ),
             ConnectorState(
                 provider="deepseek",
@@ -538,6 +592,15 @@ async def microsoft_callback(
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
+        credential = await autopilot.oauth.valid_microsoft(transaction.owner_id)
+        if credential:
+            connector = MicrosoftConnector(
+                settings.microsoft_client_id or "",
+                settings.microsoft_tenant,
+                settings.microsoft_redirect_uri or "",
+                settings.microsoft_teams_enabled,
+            )
+            await connector.app_folder(credential.access_token)
         await autopilot.sync_inboxes(transaction.owner_id, transaction.workspace_id)
         await autopilot.replan(
             transaction.owner_id,

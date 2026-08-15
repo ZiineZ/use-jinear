@@ -20,6 +20,7 @@ import {
     LuCalendarSync,
     LuCheck,
     LuCloud,
+    LuExternalLink,
     LuLink,
     LuMailSearch,
     LuShieldCheck,
@@ -157,23 +158,28 @@ const AutopilotSettingsPanel: React.FC = () => {
                                     <b>{connectorName(connector.provider)}</b>
                                     <span>{connector.detail || (connector.connected ? "Connected" : "Not connected")}</span>
                                 </div>
-                                {provider && (
-                                    <Button
-                                        variant={ButtonVariants.hoverFilled2}
-                                        loading={connectState.isLoading || disconnectState.isLoading}
-                                        onClick={() => connector.connected ? removeConnector(provider) : beginConnectorFlow(provider)}
-                                    >
-                                        {connector.connected ? <LuUnlink/> : <LuLink/>}
-                                        {connector.connected ? "Disconnect" : "Connect"}
-                                    </Button>
-                                )}
-                                {connector.provider === "apple-calendar-import" && (
-                                    <Button
-                                        variant={ButtonVariants.hoverFilled2}
-                                        loading={importCalendarState.isLoading}
-                                        onClick={() => calendarFileRef.current?.click()}
-                                    ><LuUpload/> Import .ics</Button>
-                                )}
+                                <div className={styles.connectionActions}>
+                                    {connector.web_url && (
+                                        <a href={connector.web_url} target="_blank" rel="noreferrer"><LuExternalLink/> Open folder</a>
+                                    )}
+                                    {provider && (
+                                        <Button
+                                            variant={ButtonVariants.hoverFilled2}
+                                            loading={connectState.isLoading || disconnectState.isLoading}
+                                            onClick={() => connector.connected ? removeConnector(provider) : beginConnectorFlow(provider)}
+                                        >
+                                            {connector.connected ? <LuUnlink/> : <LuLink/>}
+                                            {connector.connected ? "Disconnect" : "Connect"}
+                                        </Button>
+                                    )}
+                                    {connector.provider === "apple-calendar-import" && (
+                                        <Button
+                                            variant={ButtonVariants.hoverFilled2}
+                                            loading={importCalendarState.isLoading}
+                                            onClick={() => calendarFileRef.current?.click()}
+                                        ><LuUpload/> Import .ics</Button>
+                                    )}
+                                </div>
                             </div>
                         );
                     })}
@@ -184,8 +190,8 @@ const AutopilotSettingsPanel: React.FC = () => {
                 <div className={styles.groupHeading}><div><h3>Automatic behavior</h3><p>No daily planning ritual required.</p></div></div>
                 <div className={styles.behaviorGrid}>
                     <div><LuCalendarSync/><span><b>Capture to calendar</b><small>Every task is parsed, estimated, and placed immediately.</small></span></div>
-                    <div><LuCloud/><span><b>OneDrive workspace</b><small>Related TU/e files are linked without cluttering the Now screen.</small></span></div>
-                    <div><LuShieldCheck/><span><b>Safe by default</b><small>Planning and working copies are automatic; outward actions wait.</small></span></div>
+                    <div><LuCloud/><span><b>Protected OneDrive workspace</b><small>Briefs and related files stay inside this app&apos;s dedicated OneDrive folder.</small></span></div>
+                    <div><LuShieldCheck/><span><b>Safe by default</b><small>Autopilot cannot edit files outside its folder; outward actions still wait.</small></span></div>
                 </div>
             </section>
 

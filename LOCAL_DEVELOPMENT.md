@@ -83,8 +83,10 @@ Register a Microsoft Entra application with this web redirect URI:
 http://localhost:8080/api/autopilot/v1/connectors/microsoft/callback
 ```
 
-The normal delegated permissions are `openid`, `offline_access`, `User.Read`, `Files.Read`,
-and `Mail.Read`. Export the application ID as `MICROSOFT_CLIENT_ID`. Use the TU/e tenant ID if
+The normal delegated permissions are `openid`, `offline_access`, `User.Read`,
+`Files.ReadWrite.AppFolder`, and `Mail.Read`. The file permission is restricted to the
+application's own folder under OneDrive **Apps**; do not grant broad `Files.ReadWrite` access.
+Export the application ID as `MICROSOFT_CLIENT_ID`. Use the TU/e tenant ID if
 the app registration is single-tenant. Some registrations also require
 `MICROSOFT_CLIENT_SECRET`.
 
@@ -95,14 +97,14 @@ connection works:
 $env:MICROSOFT_TEAMS_ENABLED = "true"
 ```
 
-Reconnect Microsoft from the System card after changing the flag. TU/e policy may require an
+Reconnect Microsoft from **Settings → Autopilot** after changing the flag. TU/e policy may require an
 administrator to approve that scope. Leave it disabled if consent is rejected; Outlook and
 OneDrive continue to work.
 
 ## Apple Calendar and iCloud
 
 For a private iCloud-only calendar, export an `.ics` file from Calendar on a Mac and select
-**Import .ics** in the System card. Autopilot expands recurring busy events for the next 90
+**Import .ics** in **Settings → Autopilot**. Autopilot expands recurring busy events for the next 90
 days. Reimport the same file name to replace its snapshot.
 
 For live use, move new fixed commitments to Google Calendar and add that Google account to
@@ -112,8 +114,8 @@ Apple Calendar. Autopilot writes flexible work blocks only to its dedicated Goog
 
 Generate and sign `ios-companion/` on a Mac as described in its README. Put the Windows or
 Linux host and iPhone on the same trusted network, allow inbound TCP 8080 in the host firewall,
-and enter the host's LAN address in the app. Generate the one-time code with **Pair iPhone** in
-the web System card.
+and enter the host's LAN address in the app. Generate the one-time code in
+**Settings → Autopilot → iPhone capture**.
 
 ## Local smoke test
 
