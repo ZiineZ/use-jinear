@@ -18,9 +18,31 @@ if (-not (Test-Path -LiteralPath $environmentFile)) {
     Write-Host "Created a local OAuth encryption key in .env.autopilot.local"
 }
 
-docker info *> $null
-if ($LASTEXITCODE -ne 0) {
+$previousErrorActionPreference = $ErrorActionPreference
+try {
+    # Windows PowerShell 5.1 promotes redirected native stderr warnings to errors.
+    # Docker can emit harmless capability warnings, so its exit code is authoritative.
+    $ErrorActionPreference = "Continue"
+    docker info *> $null
+    $dockerInfoExitCode = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+}
+
+if ($dockerInfoExitCode -ne 0) {
     throw "Docker Desktop is not running. Start it, then run this script again."
 }
 
-docker compose --env-file $environmentFile -f $composeFile up --build
+try {
+    $ErrorActionPreference = "Continue"
+    docker compose --env-file $environmentFile -f $composeFile up --build
+    $dockerComposeExitCode = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+}
+
+if ($dockerComposeExitCode -ne 0) {
+    throw "Docker Compose stopped with exit code $dockerComposeExitCode."
+}
