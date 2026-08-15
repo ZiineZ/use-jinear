@@ -19,6 +19,7 @@ from .config import Settings, get_settings
 from .connectors.google import GoogleConnector
 from .connectors.jinear import JinearBridge
 from .connectors.microsoft import MicrosoftConnector
+from .connectors.workspace import SyncedWorkspaceConnector
 from .credentials import CredentialVault
 from .models import (
     AgentAction,
@@ -302,6 +303,23 @@ def download_artifact(
     return FileResponse(artifact.storage_path, media_type=artifact.media_type, filename=artifact.name)
 
 
+@app.get("/v1/workspace-files/{relative_path:path}")
+def download_workspace_file(
+    relative_path: str,
+    _: Principal = Depends(principal),
+    settings: Settings = Depends(get_settings),
+) -> FileResponse:
+    try:
+        path = SyncedWorkspaceConnector(
+            settings.working_copy_path,
+            settings.frontend_url,
+            settings.working_copy_display_path,
+        ).resolve_for_download(relative_path)
+    except (OSError, ValueError):
+        raise HTTPException(status_code=404, detail="workspace file not found")
+    return FileResponse(path)
+
+
 @app.get("/v1/inbox/{workspace_id}")
 def inbox(
     workspace_id: str,
@@ -494,6 +512,15 @@ async def integrations(
                 last_sync_at=microsoft.updated_at if microsoft else None,
                 detail=microsoft_detail,
                 web_url=microsoft_folder_url,
+            ),
+            ConnectorState(
+                provider="onedrive-local-sync",
+                connected=settings.working_copy_provider == "onedrive-local-sync",
+                detail=(
+                    f"Writing directly to {settings.working_copy_display_path}"
+                    if settings.working_copy_provider == "onedrive-local-sync"
+                    else "Using a local fallback until a synced OneDrive folder is mounted"
+                ),
             ),
             ConnectorState(
                 provider="deepseek",

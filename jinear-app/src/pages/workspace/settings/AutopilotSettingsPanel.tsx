@@ -35,6 +35,7 @@ import styles from "./AutopilotSettingsPanel.module.scss";
 const connectorName = (provider: string) => {
     if (provider === "google") return "Google Calendar";
     if (provider === "microsoft-school") return "TU/e Microsoft 365 and OneDrive";
+    if (provider === "onedrive-local-sync") return "Direct OneDrive workspace";
     if (provider === "deepseek") return "DeepSeek planning intelligence";
     if (provider === "apple-calendar-import") return "Apple and iCloud Calendar";
     return provider;

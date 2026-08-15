@@ -113,6 +113,13 @@ written to a deduplication ledger before later scans can create duplicates.
 
 ### Microsoft 365
 
+On the Windows local stack, the preferred workspace is the already-synced
+`OneDrive - TU Eindhoven / Apps / Jinear Autopilot` directory. Compose mounts only that folder
+read-write. `References` holds files the agent may inspect, and stable per-task Markdown files
+in `Working Briefs` are the only files it updates. Text/code references can supply a bounded
+excerpt; binary formats supply metadata and a protected authenticated download link. Path
+resolution rejects traversal and symbolic-link escapes.
+
 The delegated Microsoft connection uses `User.Read`, `Files.ReadWrite.AppFolder`, and
 `Mail.Read`. The app-folder permission is intentionally narrower than `Files.ReadWrite`: Graph
 creates a dedicated `OneDrive / Apps / {Entra application name}` folder, and the service lists,
@@ -127,7 +134,7 @@ chats; it does not request tenant-wide export permissions and cannot send messag
 ### Apple and iCloud
 
 Apple Calendar should display the Google account on iPhone and Mac. Existing iCloud-only
-calendars can be exported to `.ics` and imported from the System card. Recurring events are
+calendars can be exported to `.ics` and imported from **Settings → Autopilot**. Recurring events are
 expanded for the local planning horizon and stored as busy constraints. This is a snapshot,
 not a live private iCloud connection. No Apple ID or app-specific password is stored.
 
@@ -162,7 +169,7 @@ When configured, DeepSeek can receive:
 - text captured manually or by voice
 - subject, sender, and preview text from scanned mail or Teams messages
 - task title, description, duration, and explicit deadline
-- linked app-folder file name, provider, and URL
+- linked workspace file name, provider, URL, and up to 4,000 characters from supported text/code files
 
 The default worker does not download full OneDrive files. Calendar event bodies and OAuth
 tokens are never sent to the model.

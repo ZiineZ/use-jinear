@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     auth_mode: Literal["development", "jinear_jwt"] = "development"
     database_path: Path = Path(".data/autopilot.db")
     working_copy_path: Path = Path(".data/working-copies")
+    working_copy_provider: Literal["local", "onedrive-local-sync"] = "local"
+    working_copy_display_path: str = "Local working-copy folder"
     timezone: str = "Europe/Amsterdam"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
     frontend_url: str = "http://localhost:5173"

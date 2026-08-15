@@ -33,12 +33,12 @@ class WorkingBriefWorker:
             task_id=task.task_id,
             name=f"{self._safe_name(task.title)}-launch-brief.md",
             storage_path="pending",
+            storage_provider=self.settings.working_copy_provider,
             created_at=now,
         )
-        owner_folder = self._owner_folder(task.owner_id)
-        folder = self.settings.working_copy_path / owner_folder
+        folder = self.settings.working_copy_path / "Working Briefs"
         folder.mkdir(parents=True, exist_ok=True)
-        path = (folder / f"{artifact.artifact_id}.md").resolve()
+        path = (folder / f"{task.task_id}-{artifact.name}").resolve()
         root = self.settings.working_copy_path.resolve()
         if root not in path.parents:
             raise ValueError("working-copy path escaped its storage root")
@@ -141,12 +141,6 @@ class WorkingBriefWorker:
             "",
         ]
         return "\n".join(lines)
-
-    @staticmethod
-    def _owner_folder(owner_id: str) -> str:
-        import hashlib
-
-        return hashlib.sha256(owner_id.encode("utf-8")).hexdigest()[:20]
 
     @staticmethod
     def _safe_name(value: str) -> str:

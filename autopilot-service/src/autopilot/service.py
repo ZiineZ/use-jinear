@@ -16,6 +16,7 @@ from .connectors.google import GoogleConnector
 from .connectors.ical import ICalendarConnector
 from .connectors.jinear import JinearBridge
 from .connectors.microsoft import MicrosoftConnector
+from .connectors.workspace import SyncedWorkspaceConnector
 from .models import (
     ActionState,
     AgentAction,
@@ -398,6 +399,25 @@ class AutopilotService:
             raise LookupError("task not found")
         draft = await self.task_planner.prepare(parent)
         linked_files = list(parent.linked_files)
+        if request.link_school_files:
+            try:
+                local_workspace = SyncedWorkspaceConnector(
+                    self.settings.working_copy_path,
+                    self.settings.frontend_url,
+                    self.settings.working_copy_display_path,
+                )
+                seen_ids = {item.external_id for item in linked_files}
+                for query in draft.file_search_queries[:3]:
+                    for item in local_workspace.search(query, 5):
+                        if item.external_id not in seen_ids:
+                            linked_files.append(item)
+                            seen_ids.add(item.external_id)
+                        if len(linked_files) >= 10:
+                            break
+                    if len(linked_files) >= 10:
+                        break
+            except (OSError, ValueError):
+                pass
         microsoft_context: tuple[MicrosoftConnector, OAuthCredential] | None = None
         if (
             (request.link_school_files or request.write_working_copy)
@@ -499,7 +519,11 @@ class AutopilotService:
         artifact_response = None
         try:
             artifact = await self.brief_worker.create(parent, draft.first_step)
-            if request.write_working_copy and microsoft_context:
+            if (
+                request.write_working_copy
+                and microsoft_context
+                and self.settings.working_copy_provider != "onedrive-local-sync"
+            ):
                 connector, credential = microsoft_context
                 try:
                     # Stable per-task name: repeated preparation updates only this app-owned draft.

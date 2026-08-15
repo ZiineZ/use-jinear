@@ -96,6 +96,9 @@ services:
       AUTOPILOT_ENVIRONMENT: development
       AUTOPILOT_AUTH_MODE: jinear_jwt
       AUTOPILOT_DATABASE_PATH: /app/.data/autopilot.db
+      AUTOPILOT_WORKING_COPY_PATH: /app/onedrive
+      AUTOPILOT_WORKING_COPY_PROVIDER: onedrive-local-sync
+      AUTOPILOT_WORKING_COPY_DISPLAY_PATH: ${ONEDRIVE_AUTOPILOT_LABEL:-OneDrive / Apps / Jinear Autopilot}
       AUTOPILOT_TIMEZONE: Europe/Amsterdam
       AUTOPILOT_CORS_ORIGINS: '["http://localhost:8080"]'
       AUTOPILOT_FRONTEND_URL: http://localhost:8080
@@ -119,6 +122,7 @@ services:
       AUTOPILOT_MICROSOFT_REDIRECT_URI: http://localhost:8080/api/autopilot/v1/connectors/microsoft/callback
     volumes:
       - autopilot-data:/app/.data
+      - "${ONEDRIVE_AUTOPILOT_PATH:-./.data/onedrive}:/app/onedrive"
     ports:
       - "8010:8010"
     networks: [jinear-local]

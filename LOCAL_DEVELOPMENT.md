@@ -27,11 +27,16 @@ service. It also starts PostgreSQL, Redis, MinIO, Mailpit, and a same-origin Cad
 4. Open `http://localhost:8080`.
 5. Register a local Jinear account. Open `http://localhost:8025` to read confirmation and
    login emails captured by Mailpit.
-6. Open the **Now** page. Connect accounts from the System card and use **Repair my day** once.
+6. Open **Now**. Capture a task in the bottom bar; scheduling and preparation run automatically.
 
 The start script creates `.env.autopilot.local` with a random OAuth-token encryption key on
 first run. Keep this file while retaining the `autopilot-data` Docker volume. Deleting or
 changing the key makes already stored OAuth tokens unreadable and requires reconnecting.
+
+On Windows, `start.ps1` prefers `OneDrive - TU Eindhoven`, then personal `OneDrive`, and
+creates `Apps\Jinear Autopilot` inside it. Docker mounts only that dedicated directory. Put
+source material in its `References` folder; generated launch briefs appear in `Working Briefs`.
+Set `ONEDRIVE_AUTOPILOT_PATH` before starting only when a different synced directory is wanted.
 
 Useful local endpoints:
 

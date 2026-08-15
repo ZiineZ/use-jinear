@@ -18,6 +18,21 @@ if (-not (Test-Path -LiteralPath $environmentFile)) {
     Write-Host "Created a local OAuth encryption key in .env.autopilot.local"
 }
 
+if (-not $env:ONEDRIVE_AUTOPILOT_PATH) {
+    $oneDriveCandidates = @(
+        (Join-Path $env:USERPROFILE "OneDrive - TU Eindhoven"),
+        (Join-Path $env:USERPROFILE "OneDrive")
+    )
+    $oneDriveRoot = $oneDriveCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1
+    if ($oneDriveRoot) {
+        $oneDriveWorkspacePath = Join-Path $oneDriveRoot "Apps\Jinear Autopilot"
+        New-Item -ItemType Directory -Path $oneDriveWorkspacePath -Force | Out-Null
+        $env:ONEDRIVE_AUTOPILOT_PATH = $oneDriveWorkspacePath
+        $env:ONEDRIVE_AUTOPILOT_LABEL = "$(Split-Path -Leaf $oneDriveRoot) / Apps / Jinear Autopilot"
+        Write-Host "Using the protected OneDrive workspace: $oneDriveWorkspacePath"
+    }
+}
+
 $previousErrorActionPreference = $ErrorActionPreference
 try {
     # Windows PowerShell 5.1 promotes redirected native stderr warnings to errors.
