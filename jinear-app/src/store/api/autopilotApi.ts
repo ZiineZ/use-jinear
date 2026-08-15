@@ -1,6 +1,7 @@
 import type {
     AutopilotTask,
     CaptureResponse,
+    ConnectorState,
     IntegrationStatusResponse,
     ICalendarImportResponse,
     IngestionRunResponse,
@@ -33,6 +34,7 @@ interface BlockActionArgs {
 }
 
 type ConnectableProvider = "google" | "microsoft";
+type DisconnectableProvider = ConnectableProvider | "deepseek";
 
 export const autopilotApi = api.injectEndpoints({
     endpoints: (build) => ({
@@ -95,12 +97,20 @@ export const autopilotApi = api.injectEndpoints({
                 params: {workspace_id: workspaceId},
             }),
         }),
-        disconnectAutopilotConnector: build.mutation<void, ConnectableProvider>({
+        disconnectAutopilotConnector: build.mutation<void, DisconnectableProvider>({
             query: (provider) => ({
                 url: `autopilot/v1/connectors/${provider}`,
                 method: "DELETE",
             }),
             invalidatesTags: ["autopilot/integrations", "autopilot/today", "autopilot/schedule"],
+        }),
+        saveAutopilotDeepSeekKey: build.mutation<ConnectorState, string>({
+            query: (apiKey) => ({
+                url: "autopilot/v1/connectors/deepseek",
+                method: "PUT",
+                body: {api_key: apiKey},
+            }),
+            invalidatesTags: ["autopilot/integrations"],
         }),
         captureAutopilotTask: build.mutation<CaptureResponse, CaptureArgs>({
             query: (body) => ({
@@ -157,6 +167,7 @@ export const {
     useDecideAutopilotActionMutation,
     useConnectAutopilotConnectorMutation,
     useDisconnectAutopilotConnectorMutation,
+    useSaveAutopilotDeepSeekKeyMutation,
     useCaptureAutopilotTaskMutation,
     usePrepareAutopilotTaskMutation,
     useUpdateAutopilotTaskMutation,

@@ -5,7 +5,7 @@ from enum import Enum
 from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
+from pydantic import BaseModel, Field, HttpUrl, SecretStr, field_validator, model_validator
 
 
 def new_id(prefix: str) -> str:
@@ -372,6 +372,10 @@ class ConnectorState(BaseModel):
     last_sync_at: datetime | None = None
     detail: str | None = None
     web_url: HttpUrl | None = None
+
+
+class DeepSeekConnectionRequest(BaseModel):
+    api_key: SecretStr = Field(min_length=8, max_length=512)
 
 
 class IntegrationStatusResponse(BaseModel):

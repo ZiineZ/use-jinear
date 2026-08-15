@@ -8,6 +8,7 @@ import {
     useReplanAutopilotMutation,
     useRetrieveAutopilotActionsQuery,
     useRetrieveAutopilotIntegrationsQuery,
+    useSaveAutopilotDeepSeekKeyMutation,
     useStartAutopilotDevicePairingMutation,
     useSyncAutopilotSourcesMutation,
 } from "@/store/api/autopilotApi";
@@ -47,6 +48,8 @@ const AutopilotSettingsPanel: React.FC = () => {
     const workspaceId = workspace?.workspaceId || "";
     const calendarFileRef = useRef<HTMLInputElement>(null);
     const [pairingCode, setPairingCode] = useState<string>();
+    const [deepSeekKey, setDeepSeekKey] = useState("");
+    const [editingDeepSeek, setEditingDeepSeek] = useState(false);
 
     const integrationsQuery = useRetrieveAutopilotIntegrationsQuery(workspaceId, {skip: !workspaceId});
     const actionsQuery = useRetrieveAutopilotActionsQuery(workspaceId, {skip: !workspaceId});
@@ -54,6 +57,7 @@ const AutopilotSettingsPanel: React.FC = () => {
     const [disconnectConnector, disconnectState] = useDisconnectAutopilotConnectorMutation();
     const [importCalendar, importCalendarState] = useImportAutopilotICalendarMutation();
     const [syncSources, syncSourcesState] = useSyncAutopilotSourcesMutation();
+    const [saveDeepSeekKey, saveDeepSeekState] = useSaveAutopilotDeepSeekKeyMutation();
     const [startDevicePairing, pairingState] = useStartAutopilotDevicePairingMutation();
     const [decideAction, actionState] = useDecideAutopilotActionMutation();
     const [replan] = useReplanAutopilotMutation();
@@ -73,12 +77,29 @@ const AutopilotSettingsPanel: React.FC = () => {
         }
     };
 
-    const removeConnector = async (provider: "google" | "microsoft") => {
+    const removeConnector = async (provider: "google" | "microsoft" | "deepseek") => {
         try {
             await disconnectConnector(provider).unwrap();
+            if (provider === "deepseek") {
+                setDeepSeekKey("");
+                setEditingDeepSeek(false);
+            }
             toast.success("Connection removed");
         } catch {
             toast.error("Could not remove that connection");
+        }
+    };
+
+    const saveDeepSeek = async () => {
+        const apiKey = deepSeekKey.trim();
+        if (!apiKey) return;
+        try {
+            await saveDeepSeekKey(apiKey).unwrap();
+            setDeepSeekKey("");
+            setEditingDeepSeek(false);
+            toast.success("DeepSeek V4 Flash connected");
+        } catch {
+            toast.error("DeepSeek rejected that key or is temporarily unavailable");
         }
     };
 
@@ -153,35 +174,88 @@ const AutopilotSettingsPanel: React.FC = () => {
                     {(integrationsQuery.data?.connectors || []).map((connector) => {
                         const provider = providerFor(connector.provider);
                         return (
-                            <div key={connector.provider} className={styles.connectionRow}>
-                                <span className={cn(styles.statusDot, connector.connected && styles.connected)}/>
-                                <div className={styles.connectionCopy}>
-                                    <b>{connectorName(connector.provider)}</b>
-                                    <span>{connector.detail || (connector.connected ? "Connected" : "Not connected")}</span>
+                            <React.Fragment key={connector.provider}>
+                                <div className={styles.connectionRow}>
+                                    <span className={cn(styles.statusDot, connector.connected && styles.connected)}/>
+                                    <div className={styles.connectionCopy}>
+                                        <b>{connectorName(connector.provider)}</b>
+                                        <span>{connector.detail || (connector.connected ? "Connected" : "Not connected")}</span>
+                                    </div>
+                                    <div className={styles.connectionActions}>
+                                        {connector.web_url && (
+                                            <a href={connector.web_url} target="_blank" rel="noreferrer"><LuExternalLink/> Open folder</a>
+                                        )}
+                                        {provider && (
+                                            <Button
+                                                variant={ButtonVariants.hoverFilled2}
+                                                loading={connectState.isLoading || disconnectState.isLoading}
+                                                onClick={() => connector.connected ? removeConnector(provider) : beginConnectorFlow(provider)}
+                                            >
+                                                {connector.connected ? <LuUnlink/> : <LuLink/>}
+                                                {connector.connected ? "Disconnect" : "Connect"}
+                                            </Button>
+                                        )}
+                                        {connector.provider === "deepseek" && (
+                                            <>
+                                                <Button
+                                                    variant={ButtonVariants.hoverFilled2}
+                                                    onClick={() => setEditingDeepSeek((current) => !current)}
+                                                >
+                                                    <LuLink/> {connector.connected ? "Replace key" : "Add key"}
+                                                </Button>
+                                                {connector.connected && (
+                                                    <Button
+                                                        variant={ButtonVariants.hoverFilled2}
+                                                        loading={disconnectState.isLoading}
+                                                        onClick={() => removeConnector("deepseek")}
+                                                    ><LuUnlink/> Disconnect</Button>
+                                                )}
+                                            </>
+                                        )}
+                                        {connector.provider === "apple-calendar-import" && (
+                                            <Button
+                                                variant={ButtonVariants.hoverFilled2}
+                                                loading={importCalendarState.isLoading}
+                                                onClick={() => calendarFileRef.current?.click()}
+                                            ><LuUpload/> Import .ics</Button>
+                                        )}
+                                    </div>
                                 </div>
-                                <div className={styles.connectionActions}>
-                                    {connector.web_url && (
-                                        <a href={connector.web_url} target="_blank" rel="noreferrer"><LuExternalLink/> Open folder</a>
-                                    )}
-                                    {provider && (
+                                {connector.provider === "deepseek" && editingDeepSeek && (
+                                    <form
+                                        className={styles.secretForm}
+                                        onSubmit={(event) => {
+                                            event.preventDefault();
+                                            void saveDeepSeek();
+                                        }}
+                                    >
+                                        <input
+                                            aria-label="DeepSeek API key"
+                                            autoComplete="off"
+                                            type="password"
+                                            value={deepSeekKey}
+                                            placeholder="Paste DeepSeek API key"
+                                            onChange={(event) => setDeepSeekKey(event.target.value)}
+                                        />
                                         <Button
-                                            variant={ButtonVariants.hoverFilled2}
-                                            loading={connectState.isLoading || disconnectState.isLoading}
-                                            onClick={() => connector.connected ? removeConnector(provider) : beginConnectorFlow(provider)}
-                                        >
-                                            {connector.connected ? <LuUnlink/> : <LuLink/>}
-                                            {connector.connected ? "Disconnect" : "Connect"}
-                                        </Button>
-                                    )}
-                                    {connector.provider === "apple-calendar-import" && (
+                                            type="submit"
+                                            variant={ButtonVariants.filled2}
+                                            loading={saveDeepSeekState.isLoading}
+                                            disabled={!deepSeekKey.trim()}
+                                        >Save key</Button>
                                         <Button
+                                            type="button"
                                             variant={ButtonVariants.hoverFilled2}
-                                            loading={importCalendarState.isLoading}
-                                            onClick={() => calendarFileRef.current?.click()}
-                                        ><LuUpload/> Import .ics</Button>
-                                    )}
-                                </div>
-                            </div>
+                                            disabled={saveDeepSeekState.isLoading}
+                                            onClick={() => {
+                                                setDeepSeekKey("");
+                                                setEditingDeepSeek(false);
+                                            }}
+                                        >Cancel</Button>
+                                        <small>Validated once, encrypted locally, and never shown again.</small>
+                                    </form>
+                                )}
+                            </React.Fragment>
                         );
                     })}
                 </div>

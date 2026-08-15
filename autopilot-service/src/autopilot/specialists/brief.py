@@ -24,8 +24,8 @@ class WorkingBriefWorker:
     def __init__(self, settings: Settings):
         self.settings = settings
 
-    async def create(self, task: TaskSpec, first_step: str) -> WorkingArtifact:
-        content = await self._generate(task, first_step)
+    async def create(self, task: TaskSpec, first_step: str, api_key: str | None = None) -> WorkingArtifact:
+        content = await self._generate(task, first_step, api_key)
         now = task.updated_at
         artifact = WorkingArtifact(
             owner_id=task.owner_id,
@@ -45,7 +45,7 @@ class WorkingBriefWorker:
         path.write_text(self._markdown(task, content), encoding="utf-8")
         return artifact.model_copy(update={"storage_path": str(path)})
 
-    async def _generate(self, task: TaskSpec, first_step: str) -> BriefContent:
+    async def _generate(self, task: TaskSpec, first_step: str, api_key: str | None = None) -> BriefContent:
         fallback = BriefContent(
             objective=task.title,
             first_move=first_step,
@@ -53,7 +53,8 @@ class WorkingBriefWorker:
             open_questions=["What visible output proves this is finished?"],
             completion_test="The requested output exists, has been checked, and is ready for the next person or deadline.",
         )
-        if not self.settings.deepseek_api_key:
+        resolved_api_key = api_key or self.settings.deepseek_api_key
+        if not resolved_api_key:
             return fallback
         payload = {
             "model": self.settings.deepseek_model,
@@ -100,7 +101,7 @@ class WorkingBriefWorker:
             ) as client:
                 response = await client.post(
                     "/chat/completions",
-                    headers={"Authorization": f"Bearer {self.settings.deepseek_api_key}"},
+                    headers={"Authorization": f"Bearer {resolved_api_key}"},
                     json=payload,
                 )
                 response.raise_for_status()

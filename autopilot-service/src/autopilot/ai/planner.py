@@ -23,8 +23,9 @@ class DeepSeekTaskPlanner:
     def __init__(self, settings: Settings):
         self.settings = settings
 
-    async def prepare(self, task: TaskSpec) -> TaskPreparationDraft:
-        if not self.settings.deepseek_api_key:
+    async def prepare(self, task: TaskSpec, api_key: str | None = None) -> TaskPreparationDraft:
+        resolved_api_key = api_key or self.settings.deepseek_api_key
+        if not resolved_api_key:
             return self._fallback(task)
         payload = {
             "model": self.settings.deepseek_model,
@@ -58,7 +59,7 @@ class DeepSeekTaskPlanner:
             ) as client:
                 response = await client.post(
                     "/chat/completions",
-                    headers={"Authorization": f"Bearer {self.settings.deepseek_api_key}"},
+                    headers={"Authorization": f"Bearer {resolved_api_key}"},
                     json=payload,
                 )
                 response.raise_for_status()

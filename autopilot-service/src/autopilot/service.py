@@ -93,6 +93,26 @@ class AutopilotService:
             and task.status in {TaskStatus.INBOX, TaskStatus.READY}
         )
 
+    def deepseek_api_key(self, owner_id: str) -> str | None:
+        if self.settings.deepseek_api_key:
+            return self.settings.deepseek_api_key
+        if not self.oauth.vault.configured:
+            return None
+        credential = self.oauth.vault.get(owner_id, "deepseek")
+        return credential.access_token if credential else None
+
+    def save_deepseek_api_key(self, owner_id: str, api_key: str) -> None:
+        self.oauth.vault.save(
+            OAuthCredential(
+                provider="deepseek",
+                owner_id=owner_id,
+                access_token=api_key,
+                scopes=[self.settings.deepseek_model],
+                account_label="Encrypted local key",
+                updated_at=self.now(),
+            )
+        )
+
     def start_device_pairing(self, owner_id: str, workspace_id: str) -> DevicePairingStartResponse:
         alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
         code = "".join(secrets.choice(alphabet) for _ in range(8))
@@ -131,7 +151,13 @@ class AutopilotService:
         cookie_header: str | None,
     ) -> CaptureResponse:
         now = self.now()
-        draft = await self.parser.parse(request.text, request.occurred_at or now, request.project_hint)
+        deepseek_api_key = self.deepseek_api_key(owner_id)
+        draft = await self.parser.parse(
+            request.text,
+            request.occurred_at or now,
+            request.project_hint,
+            deepseek_api_key,
+        )
         source_time = request.occurred_at or now
         evidence = SourceEvidence(
             kind=request.source_kind,
@@ -150,7 +176,7 @@ class AutopilotService:
             SourceKind.BROWSER_SHARE,
         }
         if not manual_capture and not draft.is_obligation:
-            return CaptureResponse(parser=self.parser.name, ignored=True)
+            return CaptureResponse(parser=self.parser.name if deepseek_api_key else "offline", ignored=True)
         if not manual_capture and draft.confidence < 0.90:
             candidate = CandidateObligation(
                 owner_id=owner_id,
@@ -161,7 +187,7 @@ class AutopilotService:
                 created_at=now,
             )
             self.store.save_candidate(candidate)
-            return CaptureResponse(candidate=candidate, parser=self.parser.name)
+            return CaptureResponse(candidate=candidate, parser=self.parser.name if deepseek_api_key else "offline")
 
         observations = self.store.list_observations(owner_id)
         adjusted_duration = self.calibrator.adjusted_minutes(
@@ -202,7 +228,7 @@ class AutopilotService:
             updated_at=now,
         )
         self.store.save_task(task)
-        return CaptureResponse(task=task, parser=self.parser.name)
+        return CaptureResponse(task=task, parser=self.parser.name if deepseek_api_key else "offline")
 
     async def replan(self, owner_id: str, request: ReplanRequest, defaults: PlanningSettings) -> SchedulePlan:
         now = request.now or self.now()
@@ -397,7 +423,8 @@ class AutopilotService:
         parent = self.store.get_task(owner_id, task_id)
         if parent is None:
             raise LookupError("task not found")
-        draft = await self.task_planner.prepare(parent)
+        deepseek_api_key = self.deepseek_api_key(owner_id)
+        draft = await self.task_planner.prepare(parent, deepseek_api_key)
         linked_files = list(parent.linked_files)
         if request.link_school_files:
             try:
@@ -518,7 +545,7 @@ class AutopilotService:
         self.store.save_task(parent)
         artifact_response = None
         try:
-            artifact = await self.brief_worker.create(parent, draft.first_step)
+            artifact = await self.brief_worker.create(parent, draft.first_step, deepseek_api_key)
             if (
                 request.write_working_copy
                 and microsoft_context
@@ -573,7 +600,7 @@ class AutopilotService:
             created_tasks=created_tasks,
             linked_files=linked_files,
             first_step=draft.first_step,
-            planner=self.task_planner.name if self.settings.deepseek_api_key else "offline",
+            planner=self.task_planner.name if deepseek_api_key else "offline",
             artifact=artifact_response,
         )
 

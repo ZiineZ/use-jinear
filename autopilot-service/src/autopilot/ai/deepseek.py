@@ -28,8 +28,38 @@ class DeepSeekCaptureParser:
         self.settings = settings
         self.fallback = fallback
 
-    async def parse(self, text: str, now: datetime, project_hint: str | None = None) -> CaptureDraft:
-        if not self.settings.deepseek_api_key:
+    async def verify_api_key(self, api_key: str) -> bool:
+        payload = {
+            "model": self.settings.deepseek_model,
+            "messages": [{"role": "user", "content": "Reply with exactly OK."}],
+            "thinking": {"type": "disabled"},
+            "temperature": 0,
+            "max_tokens": 4,
+        }
+        try:
+            async with httpx.AsyncClient(
+                base_url=self.settings.deepseek_base_url.rstrip("/"),
+                timeout=self.settings.deepseek_timeout_seconds,
+            ) as client:
+                response = await client.post(
+                    "/chat/completions",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    json=payload,
+                )
+                response.raise_for_status()
+            return bool(response.json().get("choices"))
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            return False
+
+    async def parse(
+        self,
+        text: str,
+        now: datetime,
+        project_hint: str | None = None,
+        api_key: str | None = None,
+    ) -> CaptureDraft:
+        resolved_api_key = api_key or self.settings.deepseek_api_key
+        if not resolved_api_key:
             return await self.fallback.parse(text, now, project_hint)
         schema = CaptureDraft.model_json_schema()
         payload = {
@@ -61,7 +91,7 @@ class DeepSeekCaptureParser:
             ) as client:
                 response = await client.post(
                     "/chat/completions",
-                    headers={"Authorization": f"Bearer {self.settings.deepseek_api_key}"},
+                    headers={"Authorization": f"Bearer {resolved_api_key}"},
                     json=payload,
                 )
                 response.raise_for_status()

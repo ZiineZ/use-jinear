@@ -63,9 +63,13 @@ the inbox and calendar must continue to work during a model outage.
 
 ## DeepSeek
 
-Create a DeepSeek API key and export it as `DEEPSEEK_API_KEY`. The requested model is exactly
-`deepseek-v4-flash`. If the account or endpoint does not expose that model, the app records no
-secret in the browser and falls back to the local parser.
+The easiest route is **Settings → Autopilot → DeepSeek planning intelligence → Add key**. The
+service validates the key once, encrypts it in the local credential vault for the signed-in user,
+never returns it to the browser, and starts using it immediately without a restart. The requested
+model is exactly `deepseek-v4-flash`.
+
+`DEEPSEEK_API_KEY` remains available as a server-wide alternative. If no valid key is configured,
+capture and scheduling continue with the deterministic offline planner.
 
 ## Google OAuth
 

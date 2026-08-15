@@ -162,6 +162,12 @@ pairing codes are stored only as SHA-256 hashes. The local fallback working-copy
 constrained to the configured storage root. The OneDrive token has no permission to edit files
 outside the app folder.
 
+A signed-in user can add or replace their DeepSeek key from **Settings → Autopilot**. The
+service validates it before saving, stores it in the same encrypted credential vault, and never
+returns the plaintext key through the integrations API. Capture and preparation resolve the
+user's current key per request, so switching between offline and DeepSeek planning requires no
+restart.
+
 ## Information sent to DeepSeek
 
 When configured, DeepSeek can receive:

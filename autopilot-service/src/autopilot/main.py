@@ -28,6 +28,7 @@ from .models import (
     CaptureRequest,
     CaptureResponse,
     ConnectorState,
+    DeepSeekConnectionRequest,
     FileSearchRequest,
     FileSearchResponse,
     HealthResponse,
@@ -468,6 +469,7 @@ async def integrations(
 ) -> IntegrationStatusResponse:
     google = autopilot.oauth.vault.get(actor.account_id, "google") if autopilot.oauth.vault.configured else None
     microsoft = autopilot.oauth.vault.get(actor.account_id, "microsoft") if autopilot.oauth.vault.configured else None
+    deepseek = autopilot.oauth.vault.get(actor.account_id, "deepseek") if autopilot.oauth.vault.configured else None
     imported_event_count = autopilot.store.count_fixed_events(actor.account_id, workspace_id) if workspace_id else 0
     microsoft_detail = "Needs Microsoft OAuth credentials"
     microsoft_folder_url = None
@@ -524,8 +526,17 @@ async def integrations(
             ),
             ConnectorState(
                 provider="deepseek",
-                connected=bool(settings.deepseek_api_key),
-                detail=settings.deepseek_model,
+                connected=bool(settings.deepseek_api_key or deepseek),
+                account_label=deepseek.account_label if deepseek else None,
+                scopes=deepseek.scopes if deepseek else ([settings.deepseek_model] if settings.deepseek_api_key else []),
+                last_sync_at=deepseek.updated_at if deepseek else None,
+                detail=(
+                    f"{settings.deepseek_model} · encrypted key ready"
+                    if deepseek
+                    else f"{settings.deepseek_model} · environment key ready"
+                    if settings.deepseek_api_key
+                    else f"{settings.deepseek_model} · add a key to enable AI interpretation"
+                ),
             ),
             ConnectorState(
                 provider="apple-calendar-import",
@@ -607,6 +618,29 @@ def microsoft_authorization_url(
     return {"url": autopilot.oauth.start_microsoft(actor.account_id, workspace_id)}
 
 
+@app.put("/v1/connectors/deepseek", response_model=ConnectorState)
+async def connect_deepseek(
+    body: DeepSeekConnectionRequest,
+    actor: Principal = Depends(principal),
+    autopilot: AutopilotService = Depends(service),
+    settings: Settings = Depends(get_settings),
+) -> ConnectorState:
+    if not autopilot.oauth.vault.configured:
+        raise HTTPException(status_code=503, detail="Encrypted credential storage is not configured")
+    api_key = body.api_key.get_secret_value()
+    if not await autopilot.parser.verify_api_key(api_key):
+        raise HTTPException(status_code=400, detail="DeepSeek rejected that key or is temporarily unavailable")
+    autopilot.save_deepseek_api_key(actor.account_id, api_key)
+    return ConnectorState(
+        provider="deepseek",
+        connected=True,
+        account_label="Encrypted local key",
+        scopes=[settings.deepseek_model],
+        last_sync_at=autopilot.now(),
+        detail=f"{settings.deepseek_model} · encrypted key ready",
+    )
+
+
 @app.get("/v1/connectors/microsoft/callback")
 async def microsoft_callback(
     state: str,
@@ -645,7 +679,7 @@ def disconnect_connector(
     actor: Principal = Depends(principal),
     autopilot: AutopilotService = Depends(service),
 ) -> None:
-    if provider not in {"google", "microsoft"}:
+    if provider not in {"google", "microsoft", "deepseek"}:
         raise HTTPException(status_code=404, detail="unknown connector")
     autopilot.oauth.vault.delete(actor.account_id, provider)
 

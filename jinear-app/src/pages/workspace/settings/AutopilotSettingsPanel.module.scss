@@ -99,6 +99,37 @@
   }
 }
 
+.secretForm {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) auto auto;
+  align-items: center;
+  gap: 0.45rem;
+  margin: -0.15rem 0.2rem 0.55rem 1.25rem;
+  padding: 0.7rem;
+  border-radius: 0.75rem;
+  background: var(--c-primary);
+
+  input {
+    min-width: 0;
+    height: 2.25rem;
+    padding: 0 0.7rem;
+    border: 1px solid var(--c-primary-shade-1);
+    border-radius: 0.55rem;
+    outline: none;
+    color: var(--c-text-color);
+    background: var(--c-primary-shade-0);
+
+    &:focus { border-color: #7565ff; }
+  }
+
+  button { display: flex; align-items: center; justify-content: center; }
+  small {
+    grid-column: 1 / -1;
+    color: var(--c-secondary-shade-0);
+    font-size: 0.64rem;
+  }
+}
+
 .statusDot {
   width: 0.48rem;
   height: 0.48rem;
@@ -153,5 +184,7 @@
   .behaviorGrid { grid-template-columns: 1fr; }
   .connectionRow { grid-template-columns: auto minmax(0, 1fr); }
   .connectionActions { grid-column: 2; flex-wrap: wrap; justify-content: flex-start; }
+  .secretForm { grid-template-columns: 1fr auto; margin-left: 0.2rem; }
+  .secretForm input, .secretForm small { grid-column: 1 / -1; }
   .pairingRow, .approvalRow { align-items: flex-start; flex-wrap: wrap; }
 }

@@ -20,7 +20,7 @@ from autopilot.specialists.brief import WorkingBriefWorker
 from autopilot.store import AutopilotStore
 
 
-def configure_test_app(database_path: Path, *, automatic_preparation_enabled: bool = False) -> None:
+def configure_test_app(database_path: Path, *, automatic_preparation_enabled: bool = False) -> AutopilotService:
     settings = Settings(
         environment="test",
         auth_mode="development",
@@ -55,6 +55,91 @@ def configure_test_app(database_path: Path, *, automatic_preparation_enabled: bo
     from autopilot import main
 
     app.dependency_overrides[main.service] = lambda: instance
+    return instance
+
+
+def test_deepseek_key_is_encrypted_and_used_without_restart(tmp_path):
+    database_path = tmp_path / "deepseek-connection.db"
+    instance = configure_test_app(database_path)
+    client = TestClient(app)
+    headers = {"X-Autopilot-User": "stan"}
+    secret = "sk-test-secret-that-must-not-leak"
+    seen_keys: list[str | None] = []
+
+    async def verify_api_key(api_key: str) -> bool:
+        return api_key == secret
+
+    async def capture_parse(text, now, project_hint=None, api_key=None):
+        seen_keys.append(api_key)
+        return await instance.parser.fallback.parse(text, now, project_hint)
+
+    instance.parser.verify_api_key = verify_api_key
+    instance.parser.parse = capture_parse
+
+    connected = client.put(
+        "/v1/connectors/deepseek",
+        headers=headers,
+        json={"api_key": secret},
+    )
+    assert connected.status_code == 200, connected.text
+    assert connected.json()["connected"] is True
+    assert secret not in connected.text
+
+    encrypted = instance.store.get_oauth_credential("stan", "deepseek")
+    assert encrypted is not None
+    assert secret not in encrypted
+
+    integrations = client.get("/v1/integrations", headers=headers, params={"workspace_id": "personal"})
+    assert integrations.status_code == 200
+    assert secret not in integrations.text
+    deepseek = next(item for item in integrations.json()["connectors"] if item["provider"] == "deepseek")
+    assert deepseek["connected"] is True
+
+    captured = client.post(
+        "/v1/capture",
+        headers=headers,
+        json={
+            "workspace_id": "personal",
+            "text": "Write the algorithms summary, 25 minutes",
+            "source_kind": "manual",
+        },
+    )
+    assert captured.status_code == 201, captured.text
+    assert captured.json()["parser"] == "deepseek-v4-flash"
+    assert seen_keys[-1] == secret
+
+    disconnected = client.delete("/v1/connectors/deepseek", headers=headers)
+    assert disconnected.status_code == 204
+    captured_offline = client.post(
+        "/v1/capture",
+        headers=headers,
+        json={
+            "workspace_id": "personal",
+            "text": "Review lecture notes, 20 minutes",
+            "source_kind": "manual",
+        },
+    )
+    assert captured_offline.status_code == 201
+    assert captured_offline.json()["parser"] == "offline"
+    assert seen_keys[-1] is None
+
+
+def test_deepseek_key_is_not_saved_when_validation_fails(tmp_path):
+    instance = configure_test_app(tmp_path / "deepseek-rejected.db")
+    client = TestClient(app)
+    headers = {"X-Autopilot-User": "stan"}
+
+    async def reject_api_key(_api_key: str) -> bool:
+        return False
+
+    instance.parser.verify_api_key = reject_api_key
+    response = client.put(
+        "/v1/connectors/deepseek",
+        headers=headers,
+        json={"api_key": "sk-invalid-secret"},
+    )
+    assert response.status_code == 400
+    assert instance.store.get_oauth_credential("stan", "deepseek") is None
 
 
 def test_capture_replan_and_today_round_trip(tmp_path):
