@@ -36,7 +36,10 @@ COPY --from=builder /app/.env.example .
 
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+# Windows checkouts can convert shell scripts to CRLF. Normalize inside the
+# image as a final safeguard so Linux reads the shebang correctly.
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 80
 
