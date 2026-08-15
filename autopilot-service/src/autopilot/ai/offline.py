@@ -137,5 +137,18 @@ class OfflineCaptureParser:
             cleaned,
             flags=re.IGNORECASE,
         )
+        date_word = r"(?:today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|20\d{2}-\d{1,2}-\d{1,2})"
+        cleaned = re.split(
+            rf"\s+\b(?:by|before|due)\s+{date_word}\b",
+            cleaned,
+            maxsplit=1,
+            flags=re.IGNORECASE,
+        )[0]
+        cleaned = re.sub(
+            r"\s*(?:,|;|\bfor\b|\babout\b)\s*\d+(?:\.\d+)?\s*(?:hours?|hrs?|hr|h|minutes?|mins?|min|m)\b.*$",
+            "",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
         first_sentence = re.split(r"(?<=[.!?])\s+", cleaned, maxsplit=1)[0]
         return first_sentence[:512].rstrip(" .") or "Clarify captured item"

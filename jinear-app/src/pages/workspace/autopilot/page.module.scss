@@ -346,9 +346,15 @@
   background: var(--focus-accent-soft) !important;
 }
 
-.sendButton {
-  background: var(--focus-accent) !important;
+.composer .sendButton {
+  background-color: var(--focus-accent) !important;
   color: white !important;
+
+  &:disabled {
+    color: var(--focus-accent) !important;
+    background-color: var(--focus-accent-soft) !important;
+    opacity: 0.72;
+  }
 }
 
 .actionProgress {

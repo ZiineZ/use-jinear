@@ -18,7 +18,7 @@ async def test_parser_extracts_explicit_deadline_duration_and_priority():
         "Lustrum",
     )
 
-    assert draft.title.startswith("finish the master budget")
+    assert draft.title == "finish the master budget"
     assert draft.estimated_duration_minutes == 120
     assert draft.hard_deadline == datetime(2026, 8, 17, 15, 30, tzinfo=ZoneInfo("Europe/Amsterdam"))
     assert draft.deadline_is_explicit is True
