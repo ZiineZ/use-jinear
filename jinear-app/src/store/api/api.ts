@@ -13,6 +13,11 @@ const baseQuery = fetchBaseQuery({
 });
 
 export const tagTypes = [
+    "autopilot/today",
+    "autopilot/tasks",
+    "autopilot/schedule",
+    "autopilot/integrations",
+    "autopilot/actions",
     "v1/account",
     "v1/workspace/member/{workspaceId}/list",
     "v1/team/from-workspace/{workspaceId}",

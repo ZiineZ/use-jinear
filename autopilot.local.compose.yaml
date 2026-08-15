@@ -1,0 +1,168 @@
+name: jinear-autopilot-local
+
+services:
+  jinear-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: jinear
+      POSTGRES_USER: jinear
+      POSTGRES_PASSWORD: local-jinear-password
+    volumes:
+      - jinear-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jinear -d jinear"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [jinear-local]
+
+  jinear-redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass local-redis-password
+    volumes:
+      - jinear-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "local-redis-password", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [jinear-local]
+
+  jinear-minio:
+    image: minio/minio:RELEASE.2025-03-12T18-04-18Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: local-minio
+      MINIO_ROOT_PASSWORD: local-minio-password
+      MINIO_BROWSER_REDIRECT: "off"
+    volumes:
+      - jinear-minio-data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks: [jinear-local]
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+    networks: [jinear-local]
+
+  jinear-core:
+    build:
+      context: ./jinear-core
+    depends_on:
+      jinear-db:
+        condition: service_healthy
+      jinear-redis:
+        condition: service_healthy
+      jinear-minio:
+        condition: service_started
+    volumes:
+      - ./jinear-installation-scripts/templates/application.properties.template:/config/application.properties:ro
+      - jinear-core-logs:/app/logs
+    environment:
+      jasypt.encryptor.password: local-encryptor-password
+      jasypt.encryptor.algorithm: PBEWithMD5AndDES
+      JINEAR_INSTANCE_ID: local-autopilot
+      JWT_SECRET: local-autopilot-hs512-secret-change-before-production
+      JWT_DOMAIN: localhost
+      JWT_IS_SECURE: "false"
+      JWT_SAME_SITE: Lax
+      FE_PATH: http://localhost:8080
+      CORS_ORIGINS: http://localhost:8080
+      POSTGRES_DB: jinear
+      POSTGRES_USER: jinear
+      POSTGRES_PASSWORD: local-jinear-password
+      REDIS_PASSWORD: local-redis-password
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      MAIL_SENDER_ADDRESS: autopilot@localhost
+      INTERNAL_AUTH_TOKEN: local-internal-token
+      MINIO_KEY: local-minio
+      MINIO_SECRET: local-minio-password
+      MINIO_ROOT: http://jinear-minio:9000
+      MINIO_BASE_PATH: http://localhost:9000/
+      APPLE_ENABLED: "false"
+    networks: [jinear-local]
+
+  autopilot-service:
+    build:
+      context: ./autopilot-service
+    depends_on:
+      jinear-core:
+        condition: service_started
+    environment:
+      AUTOPILOT_ENVIRONMENT: development
+      AUTOPILOT_AUTH_MODE: jinear_jwt
+      AUTOPILOT_DATABASE_PATH: /app/.data/autopilot.db
+      AUTOPILOT_TIMEZONE: Europe/Amsterdam
+      AUTOPILOT_CORS_ORIGINS: '["http://localhost:8080"]'
+      AUTOPILOT_FRONTEND_URL: http://localhost:8080
+      AUTOPILOT_TOKEN_ENCRYPTION_KEY: ${AUTOPILOT_TOKEN_ENCRYPTION_KEY:?Run local-dev/start.ps1 to generate the local token key}
+      AUTOPILOT_JINEAR_JWT_SECRET: local-autopilot-hs512-secret-change-before-production
+      AUTOPILOT_JINEAR_CORE_URL: http://jinear-core:8008
+      AUTOPILOT_JINEAR_BRIDGE_ENABLED: "true"
+      AUTOPILOT_DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      AUTOPILOT_DEEPSEEK_MODEL: deepseek-v4-flash
+      AUTOPILOT_BACKGROUND_SYNC_ENABLED: "true"
+      AUTOPILOT_INGESTION_POLL_MINUTES: "15"
+      AUTOPILOT_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      AUTOPILOT_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      AUTOPILOT_GOOGLE_REDIRECT_URI: http://localhost:8080/api/autopilot/v1/connectors/google/callback
+      AUTOPILOT_MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      AUTOPILOT_MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      AUTOPILOT_MICROSOFT_TENANT: ${MICROSOFT_TENANT:-common}
+      AUTOPILOT_MICROSOFT_TEAMS_ENABLED: ${MICROSOFT_TEAMS_ENABLED:-false}
+      AUTOPILOT_MICROSOFT_REDIRECT_URI: http://localhost:8080/api/autopilot/v1/connectors/microsoft/callback
+    volumes:
+      - autopilot-data:/app/.data
+    ports:
+      - "8010:8010"
+    networks: [jinear-local]
+
+  jinear-app:
+    build:
+      context: ./jinear-app
+    depends_on:
+      - jinear-core
+      - autopilot-service
+    environment:
+      VITE_API_URL: http://localhost:8080/api/
+      VITE_HOST: http://localhost:8080
+      VITE_APPLE_CLIENT_ID: ""
+      VITE_APPLE_REDIRECT_URI: ""
+      VITE_FIREBASE_API_KEY: ""
+      VITE_FIREBASE_AUTH_DOMAIN: ""
+      VITE_FIREBASE_PROJECT_ID: ""
+      VITE_FIREBASE_STORAGE_BUCKET: ""
+      VITE_FIREBASE_MESSAGING_SENDER_ID: ""
+      VITE_FIREBASE_APP_ID: ""
+      VITE_FIREBASE_MEASUREMENT_ID: ""
+      VITE_FIREBASE_VAPID_KEY: ""
+      VITE_POSTHOG_KEY: ""
+      VITE_POSTHOG_HOST: https://us.i.posthog.com
+    networks: [jinear-local]
+
+  gateway:
+    image: caddy:2.10-alpine
+    depends_on:
+      - jinear-app
+      - jinear-core
+      - autopilot-service
+    ports:
+      - "8080:80"
+    volumes:
+      - ./local-dev/Caddyfile:/etc/caddy/Caddyfile:ro
+    networks: [jinear-local]
+
+networks:
+  jinear-local:
+    driver: bridge
+
+volumes:
+  jinear-db-data:
+  jinear-redis-data:
+  jinear-minio-data:
+  jinear-core-logs:
+  autopilot-data:

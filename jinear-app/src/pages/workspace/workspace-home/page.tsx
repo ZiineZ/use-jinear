@@ -12,7 +12,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({}) => {
 
     useEffect(() => {
         if (workspaceName) {
-            navigate(`/${workspaceName}/calendar`, {replace: true});
+            navigate(`/${workspaceName}/autopilot`, {replace: true});
         }
     }, [navigate, workspaceName]);
 

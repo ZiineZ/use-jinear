@@ -1,7 +1,7 @@
 import type {AccountsWorkspacePerspectiveDto} from "@/model/be/jinear-core";
 import useTranslation from "@/locales/useTranslation";
 import React from "react";
-import {LuCalendarDays, LuFolder, LuNotebook, LuSquareCheckBig} from "react-icons/lu";
+import {LuBrainCircuit, LuCalendarDays, LuFolder, LuNotebook, LuSquareCheckBig} from "react-icons/lu";
 import Button, {ButtonVariants} from "../button";
 import styles from "./MainFeaturesSideMenu.module.scss";
 import Logger from "@/util/logger";
@@ -18,12 +18,22 @@ const MainFeaturesSideMenu: React.FC<MainFeaturesSideMenuProps> = ({workspace}) 
     const {t} = useTranslation();
     const {pathname} = useLocation();
     const calendarPath = `/${workspace?.username}/calendar`;
+    const autopilotPath = `/${workspace?.username}/autopilot`;
     const tasksPath = `/${workspace?.username}/tasks`;
     const filesPath = `/${workspace?.username}/files`;
     const notesPath = `/${workspace?.username}/notebook`;
 
     return (
         <div className={styles.container}>
+
+            <Button
+                className={styles.iconButton}
+                href={autopilotPath}
+                variant={pathname?.indexOf(autopilotPath) != -1 ? ButtonVariants.filled2 : ButtonVariants.hoverFilled2}
+            >
+                <LuBrainCircuit className={styles.autopilotIcon}/>
+                Now
+            </Button>
 
             <Button
                 className={styles.iconButton}

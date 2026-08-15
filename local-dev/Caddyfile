@@ -1,0 +1,18 @@
+{
+    auto_https off
+}
+:80 {
+    encode zstd gzip
+
+    handle_path /api/autopilot/* {
+        reverse_proxy autopilot-service:8010
+    }
+
+    handle_path /api/* {
+        reverse_proxy jinear-core:8008
+    }
+
+    handle {
+        reverse_proxy jinear-app:80
+    }
+}

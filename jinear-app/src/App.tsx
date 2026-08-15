@@ -56,6 +56,7 @@ import NotesLayout from "@/pages/workspace/notebook/notebook-layout/layout.tsx";
 import NotePage from "@/pages/workspace/notebook/note";
 import NotebookDetailPage from "@/pages/workspace/notebook/notebook-detail/NotebookDetailPage.tsx";
 import NotebookFirstNoteNavigator from "@/pages/workspace/notebook/page.tsx";
+import AutopilotPage from "@/pages/workspace/autopilot/page.tsx";
 
 export default function App() {
     return (
@@ -102,6 +103,7 @@ export default function App() {
                 >
                     <Route index element={<WorkspacePage/>}/>
 
+                    <Route path="autopilot" element={<AutopilotPage/>}/>
                     <Route path="inbox" element={<InboxScreen/>}/>
                     <Route path="members" element={<WorkspaceMembersScreen/>}/>
                     <Route path="settings" element={<WorkspaceSettingsScreen/>}/>
