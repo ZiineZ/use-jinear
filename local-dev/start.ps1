@@ -6,7 +6,13 @@ $environmentFile = Join-Path $projectRoot ".env.autopilot.local"
 
 if (-not (Test-Path -LiteralPath $environmentFile)) {
     $keyBytes = [byte[]]::new(32)
-    [Security.Cryptography.RandomNumberGenerator]::Fill($keyBytes)
+    $randomGenerator = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $randomGenerator.GetBytes($keyBytes)
+    }
+    finally {
+        $randomGenerator.Dispose()
+    }
     $tokenEncryptionKey = [Convert]::ToBase64String($keyBytes).Replace("+", "-").Replace("/", "_")
     Set-Content -LiteralPath $environmentFile -Value "AUTOPILOT_TOKEN_ENCRYPTION_KEY=$tokenEncryptionKey" -Encoding utf8
     Write-Host "Created a local OAuth encryption key in .env.autopilot.local"
